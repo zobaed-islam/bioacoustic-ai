@@ -2420,13 +2420,54 @@
     el('onboardWrap').classList.add('hidden');
   }
 
+  function closeAuthGateToMicGate() {
+    localStorage.setItem('bioacoustic_auth_done', '1');
+    const a = el('authGateWrap');
+    if (a) a.classList.add('hidden');
+    initMicGate();
+  }
+
+  el('authGateGuestBtn').addEventListener('click', () => {
+    localStorage.setItem('bioacoustic_auth_mode', 'guest');
+    closeAuthGateToMicGate();
+  });
+
+  el('authGateEmailBtn').addEventListener('click', () => {
+    const email = (el('authGateEmailInput')?.value || '').trim();
+    if (!email || !email.includes('@')) {
+      if (el('authGateStatus')) el('authGateStatus').textContent = 'Enter a valid email or tap Continue as Guest';
+      return;
+    }
+    localStorage.setItem('bioacoustic_auth_mode', 'email');
+    localStorage.setItem('bioacoustic_auth_email', email);
+    closeAuthGateToMicGate();
+  });
+
+  el('authGateGoogleBtn').addEventListener('click', () => {
+    if (el('googleSignInBtn')) el('googleSignInBtn').click();
+    closeAuthGateToMicGate();
+  });
+
+  function initAuthGate() {
+    const done = localStorage.getItem('bioacoustic_auth_done') === '1';
+    if (done) {
+      const a = el('authGateWrap');
+      if (a) a.classList.add('hidden');
+      initMicGate();
+      return;
+    }
+    el('authGateWrap').classList.remove('hidden');
+    el('micGateWrap').classList.add('hidden');
+    el('onboardWrap').classList.add('hidden');
+  }
+
   window.addEventListener('load', () => {
     syncSliders();
     loadContext();
     loadAiConfig();
     loadAuth();
     renderOnboarding(0);
-    initMicGate();
+    initAuthGate();
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       try { navigator.serviceWorker.register('./sw.js').catch(() => {}); } catch (_) {}
     }
