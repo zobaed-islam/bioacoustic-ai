@@ -780,6 +780,49 @@
   .ctrl { margin-bottom: 10px; }
   .ctrl-row { display: flex; justify-content: space-between; font-size: 0.76rem; margin-bottom: 3px; }
   input[type="range"] { width: 100%; accent-color: var(--accent); }
+  /* Step 1 Pre-Onboarding Sign-In Gate */
+  .auth-gate {
+    position: absolute; inset: 0; z-index: 42;
+    display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    padding: 28px 22px 24px; text-align: center;
+    background: linear-gradient(180deg, rgba(8,22,40,0.68) 0%, rgba(10,30,54,0.82) 100%);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  }
+  .auth-gate.hidden { display: none; }
+  .auth-card {
+    width: 100%; max-width: 340px;
+    background: rgba(14,32,54,0.58);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 24px; padding: 20px 18px;
+    display: flex; flex-direction: column; gap: 10px;
+    box-shadow: 0 18px 40px rgba(4,12,24,0.36);
+  }
+  .auth-btn-google {
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: #f4f7fb; color: #0c1b2e; border: none; border-radius: 999px;
+    padding: 13px 16px; font-weight: 700; font-size: 0.94rem; cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+  }
+  .auth-btn-google:active { transform: scale(0.98); }
+  .auth-divider {
+    display: flex; align-items: center; gap: 10px;
+    color: rgba(255,255,255,0.48); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase;
+    margin: 2px 0;
+  }
+  .auth-divider::before, .auth-divider::after {
+    content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.14);
+  }
+  .auth-email-row { display: flex; gap: 8px; }
+  .auth-email-row input {
+    flex: 1; min-width: 0; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(6,16,30,0.65); color: #fff; padding: 10px 14px; font-size: 0.86rem; outline: none;
+  }
+  .auth-email-row input::placeholder { color: rgba(255,255,255,0.45); }
+  .auth-credit {
+    font-size: 0.74rem; color: rgba(255,255,255,0.65); margin-top: 6px;
+  }
+  .auth-credit a { color: #9dd4ff; text-decoration: none; font-weight: 600; }
+
 </style>
 </head>
 <body>
@@ -812,8 +855,54 @@
       <path class="hud-star" d="M332 190 L336 202 L348 206 L336 210 L332 222 L328 210 L316 206 L328 202 Z" fill="rgba(255,255,255,0.92)"/>
     </svg>
 
+    <!-- STEP 1: SIGN-IN GATE (BEFORE MIC & ONBOARDING) -->
+    <div id="authGateWrap" class="auth-gate" role="dialog" aria-label="Sign In">
+      <div class="wordmark" style="align-self:flex-start;">
+        <span class="sq-icon sq-brand" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20.5s-6.8-4.3-8.6-8.4C2 9.1 4 6 7 6c1.9 0 3.4 1.1 5 2.9C13.6 7.1 15.1 6 17 6c3 0 5 3.1 3.6 6.1-1.8 4.1-8.6 8.4-8.6 8.4z" fill="rgba(255,255,255,0.18)"/>
+            <path d="M6.5 12h2.2l1.6-3.2 2.4 6.2 1.7-3h3.1"/>
+          </svg>
+        </span>
+        <span>BioAcoustic AI</span>
+      </div>
+
+      <div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;">
+        <div style="max-width:310px;">
+          <h1 class="editorial-h1" style="font-size:clamp(1.7rem,7vw,2.15rem);">Welcome</h1>
+          <p class="editorial-sub" style="margin-top:8px;">Sign in to save your readings, or jump straight in as a guest.</p>
+        </div>
+
+        <div class="auth-card">
+          <button id="gateGoogleBtn" class="auth-btn-google" type="button">
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+
+          <div class="auth-divider">or</div>
+
+          <div class="auth-email-row">
+            <input id="gateEmailInput" type="email" placeholder="you@example.com" autocomplete="email" aria-label="Email address">
+            <button id="gateEmailBtn" class="glass-pill" type="button" style="flex-shrink:0;padding:10px 14px;">Email</button>
+          </div>
+
+          <button id="gateGuestBtn" class="glass-pill" type="button" style="width:100%;margin-top:2px;background:rgba(255,255,255,0.08);">Continue as Guest →</button>
+          <div id="gateAuthStatus" style="font-size:0.74rem;color:rgba(255,255,255,0.68);min-height:16px;"></div>
+        </div>
+      </div>
+
+      <div class="auth-credit">
+        Made with love by <a href="https://pixelpiemedia.pages.dev/" target="_blank" rel="noopener">Pickko</a> · PixelPie Media
+      </div>
+    </div>
+
     <!-- PRE-ONBOARDING MICROPHONE PERMISSION GATE -->
-    <div id="micGateWrap" class="mic-gate" role="dialog" aria-label="Microphone Permission">
+    <div id="micGateWrap" class="mic-gate hidden" role="dialog" aria-label="Microphone Permission">
       <div class="wordmark" style="align-self:flex-start;">
         <span class="sq-icon sq-brand" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -966,10 +1055,6 @@
                 <button id="goQaBtn" class="glass-pill top-icon-pill" type="button">
                   <span class="sq-icon sq-xs sq-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span>
                   Quick Q&amp;A
-                </button>
-                <button id="liveVoiceBtn" class="glass-pill top-icon-pill" type="button">
-                  <span class="sq-icon sq-xs sq-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></span>
-                  <span id="liveVoiceLabel">Live Voice</span>
                 </button>
               </div>
             </div>
@@ -2424,39 +2509,67 @@
     el('onboardWrap').classList.add('hidden');
   }
 
-  function closeAuthGateToMicGate() {
-    localStorage.setItem('bioacoustic_auth_done', '1');
-    const a = el('authGateWrap');
-    if (a) a.classList.add('hidden');
+  function finishAuthGate(providerLabel) {
+    try { localStorage.setItem('bioacoustic_auth_chosen_v1', '1'); } catch (_) {}
+    const st = el('gateAuthStatus');
+    if (st) st.textContent = providerLabel;
+    el('authGateWrap').classList.add('hidden');
     initMicGate();
   }
 
-  el('authGateGuestBtn').addEventListener('click', () => {
-    localStorage.setItem('bioacoustic_auth_mode', 'guest');
-    closeAuthGateToMicGate();
+  el('gateGuestBtn').addEventListener('click', () => {
+    authState = { ...authState, provider: 'guest', email: '', name: 'Guest', token: '' };
+    saveAuth();
+    finishAuthGate('Continuing as Guest...');
   });
 
-  el('authGateEmailBtn').addEventListener('click', () => {
-    const email = (el('authGateEmailInput')?.value || '').trim();
+  el('gateEmailBtn').addEventListener('click', async () => {
+    const email = (el('gateEmailInput').value || '').trim();
+    const st = el('gateAuthStatus');
     if (!email || !email.includes('@')) {
-      if (el('authGateStatus')) el('authGateStatus').textContent = 'Enter a valid email or tap Continue as Guest';
+      if (st) st.textContent = 'Enter a valid email address first.';
       return;
     }
-    localStorage.setItem('bioacoustic_auth_mode', 'email');
-    localStorage.setItem('bioacoustic_auth_email', email);
-    closeAuthGateToMicGate();
+    authState = { ...authState, provider: 'email', email, name: email.split('@')[0] };
+    try {
+      const cf = (el('cfApiInput')?.value || authState.cfUrl || '').trim().replace(/\/$/, '');
+      if (cf.startsWith('https://')) {
+        const res = await fetch(`${cf}/api/auth/email`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        }).then(r => r.json());
+        if (res && res.token) authState.token = res.token;
+      }
+    } catch (_) {}
+    saveAuth();
+    finishAuthGate(`Signed in as ${email}`);
   });
 
-  el('authGateGoogleBtn').addEventListener('click', () => {
-    if (el('googleSignInBtn')) el('googleSignInBtn').click();
-    closeAuthGateToMicGate();
+  el('gateGoogleBtn').addEventListener('click', async () => {
+    const st = el('gateAuthStatus');
+    try {
+      const cf = (el('cfApiInput')?.value || authState.cfUrl || '').trim().replace(/\/$/, '');
+      if (cf.startsWith('https://')) {
+        const res = await fetch(`${cf}/api/auth/google`, { method: 'POST' }).then(r => r.json());
+        if (res && res.token) {
+          authState = { ...authState, provider: 'google', email: res.email || '', name: res.name || 'Google User', token: res.token };
+          saveAuth();
+          finishAuthGate('Signed in with Google.');
+          return;
+        }
+      }
+    } catch (_) {}
+    authState = { ...authState, provider: 'google', email: '', name: 'Google User', token: '' };
+    saveAuth();
+    if (st) st.textContent = 'Google session ready (connect Cloudflare URL in Studio for cloud sync).';
+    setTimeout(() => finishAuthGate('Signed in with Google.'), 350);
   });
 
   function initAuthGate() {
-    const done = localStorage.getItem('bioacoustic_auth_done') === '1';
-    if (done) {
-      const a = el('authGateWrap');
-      if (a) a.classList.add('hidden');
+    let chosen = false;
+    try { chosen = localStorage.getItem('bioacoustic_auth_chosen_v1') === '1'; } catch (_) {}
+    if (chosen) {
+      el('authGateWrap').classList.add('hidden');
       initMicGate();
       return;
     }
@@ -2476,182 +2589,6 @@
       try { navigator.serviceWorker.register('./sw.js').catch(() => {}); } catch (_) {}
     }
   });
-  // === GEMINI LIVE VOICE AGENT (REAL-TIME AUDIO + FULL APP CONTROL) ===
-  let liveWs = null;
-  let liveMicStream = null;
-  let liveAudioCtx = null;
-  let liveProcessor = null;
-  let livePlayCtx = null;
-  let liveNextPlayTime = 0;
-
-  function stopGeminiLive(reason = 'Call ended.') {
-    if (liveProcessor) { try { liveProcessor.disconnect(); } catch (_) {} liveProcessor = null; }
-    if (liveAudioCtx) { try { liveAudioCtx.close(); } catch (_) {} liveAudioCtx = null; }
-    if (liveMicStream) { try { liveMicStream.getTracks().forEach(t => t.stop()); } catch (_) {} liveMicStream = null; }
-    if (liveWs) { try { liveWs.close(); } catch (_) {} liveWs = null; }
-    liveNextPlayTime = 0;
-    const lbl = el('liveVoiceLabel');
-    if (lbl) lbl.textContent = 'Live Voice';
-    setStatusCaption(reason);
-  }
-
-  function playPcm24k(base64) {
-    try {
-      if (!livePlayCtx) livePlayCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
-      if (livePlayCtx.state === 'suspended') livePlayCtx.resume();
-      const bin = atob(base64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const int16 = new Int16Array(bytes.buffer);
-      const float32 = new Float32Array(int16.length);
-      for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768;
-      const buf = livePlayCtx.createBuffer(1, float32.length, 24000);
-      buf.getChannelData(0).set(float32);
-      const src = livePlayCtx.createBufferSource();
-      src.buffer = buf;
-      src.connect(livePlayCtx.destination);
-      const now = livePlayCtx.currentTime;
-      if (liveNextPlayTime < now) liveNextPlayTime = now;
-      src.start(liveNextPlayTime);
-      liveNextPlayTime += buf.duration;
-    } catch (_) {}
-  }
-
-  async function handleLiveToolCall(call) {
-    const { id, name, args = {} } = call;
-    let result = { ok: true };
-    try {
-      if (name === 'get_patient_context') {
-        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{}');
-        result = {
-          baseline_bpm: ctx?.baseline?.resting_hr_bpm || 70,
-          latest_bpm: el('heroBpm')?.textContent || null,
-          latest_status: el('heroStatus')?.textContent || null,
-          history_count: (ctx?.sessions || []).length,
-        };
-      } else if (name === 'save_patient_context') {
-        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{"baseline":{"resting_hr_bpm":70},"sessions":[]}');
-        if (args.baseline_bpm) ctx.baseline.resting_hr_bpm = Number(args.baseline_bpm);
-        if (args.note) ctx.last_note = String(args.note);
-        localStorage.setItem('bioacoustic_context', JSON.stringify(ctx));
-        if (typeof syncMemoryToCloud === 'function') syncMemoryToCloud().catch(() => {});
-        result = { saved: true, baseline_bpm: ctx.baseline.resting_hr_bpm };
-      } else if (name === 'start_recording') {
-        if (args.mode) {
-          const tab = document.querySelector(`[data-mode="${args.mode}"]`);
-          if (tab) tab.click();
-        }
-        if (el('orbBtn')) el('orbBtn').click();
-        result = { started: true, mode: args.mode || 'heart' };
-      } else if (name === 'run_demo_signal') {
-        if (el('demoBtn')) el('demoBtn').click();
-        result = { demo_started: true };
-      } else if (name === 'switch_tab') {
-        const nav = document.querySelector(`[data-view="${args.tab}"]`);
-        if (nav) nav.click();
-        result = { switched_to: args.tab };
-      } else if (name === 'end_call') {
-        setTimeout(() => stopGeminiLive('Call ended.'), 400);
-        result = { ending: true };
-      }
-    } catch (e) {
-      result = { ok: false, error: e.message };
-    }
-    if (liveWs && liveWs.readyState === WebSocket.OPEN) {
-      liveWs.send(JSON.stringify({
-        toolResponse: { functionResponses: [{ id, name, response: { result } }] }
-      }));
-    }
-  }
-
-  async function startGeminiLive() {
-    if (liveWs) { stopGeminiLive('Call ended.'); return; }
-    const lbl = el('liveVoiceLabel');
-    if (lbl) lbl.textContent = 'Connecting...';
-    setStatusCaption('Connecting to Gemini Live...');
-
-    const userKey = localStorage.getItem('bioacoustic_gemini_key') || '';
-    const wsUrl = userKey
-      ? `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(userKey)}`
-      : 'wss://bioacoustic-ai-api.pixelpie-memory.workers.dev/api/ai/live';
-
-    try {
-      liveMicStream = await navigator.mediaDevices.getUserMedia({ audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-    } catch (err) {
-      if (lbl) lbl.textContent = 'Live Voice';
-      showToast('Microphone permission needed for Live Voice.', 'warn');
-      return;
-    }
-
-    liveWs = new WebSocket(wsUrl);
-    liveWs.onopen = () => {
-      if (lbl) lbl.textContent = 'End Call';
-      setStatusCaption('Gemini Live connected. Speak naturally.');
-      liveWs.send(JSON.stringify({
-        setup: {
-          model: 'models/gemini-2.5-flash-native-audio-preview-12-2025',
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } }
-          },
-          systemInstruction: {
-            parts: [{
-              text: 'You are BioAcoustic AI, a warm, calm, and concise voice assistant made by Pickko at PixelPie Media. Speak in short, plain-English sentences easy for ages 10 to 90+. You have full control of the app via tools: you can pull patient context, save baseline/notes, start a 15-second recording, run the demo signal, or switch tabs. Never diagnose diseases—always remind users this is a non-diagnostic screening tool. If the user says to end the call, cut the call, hang up, or say goodbye, immediately call the end_call tool.'
-            }]
-          },
-          tools: [{
-            functionDeclarations: [
-              { name: 'get_patient_context', description: 'Get current baseline BPM, latest scan result, and session count.' },
-              { name: 'save_patient_context', description: 'Save baseline BPM or a note to patient memory.', parameters: { type: 'OBJECT', properties: { baseline_bpm: { type: 'NUMBER' }, note: { type: 'STRING' } } } },
-              { name: 'start_recording', description: 'Start a 15-second bio-signal recording.', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', enum: ['heart', 'lungs', 'cough', 'raw'] } } } },
-              { name: 'run_demo_signal', description: 'Run the built-in Demo Signal analysis.' },
-              { name: 'switch_tab', description: 'Switch app view.', parameters: { type: 'OBJECT', properties: { tab: { type: 'STRING', enum: ['listen', 'checkin', 'history'] } }, required: ['tab'] } },
-              { name: 'end_call', description: 'End the voice call immediately when the user asks to end or cut the call.' }
-            ]
-          }]
-        }
-      }));
-
-      liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-      const src = liveAudioCtx.createMediaStreamSource(liveMicStream);
-      liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
-      liveProcessor.onaudioprocess = (e) => {
-        if (!liveWs || liveWs.readyState !== WebSocket.OPEN) return;
-        const input = e.inputBuffer.getChannelData(0);
-        const pcm = new Int16Array(input.length);
-        for (let i = 0; i < input.length; i++) pcm[i] = Math.max(-1, Math.min(1, input[i])) * 32767;
-        const bytes = new Uint8Array(pcm.buffer);
-        let bin = '';
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        liveWs.send(JSON.stringify({
-          realtimeInput: { mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: btoa(bin) }] }
-        }));
-      };
-      src.connect(liveProcessor);
-      liveProcessor.connect(liveAudioCtx.destination);
-    };
-
-    liveWs.onmessage = async (ev) => {
-      try {
-        const text = ev.data instanceof Blob ? await ev.data.text() : ev.data;
-        const msg = JSON.parse(text);
-        const parts = msg?.serverContent?.modelTurn?.parts || [];
-        for (const p of parts) {
-          if (p.inlineData?.data) playPcm24k(p.inlineData.data);
-          if (p.text && /\b(end the call|cut the call|hang up|goodbye)\b/i.test(p.text)) {
-            setTimeout(() => stopGeminiLive('Call ended.'), 400);
-          }
-        }
-        const calls = msg?.toolCall?.functionCalls || [];
-        for (const c of calls) handleLiveToolCall(c);
-      } catch (_) {}
-    };
-
-    liveWs.onerror = () => stopGeminiLive('Live Voice connection error.');
-    liveWs.onclose = () => stopGeminiLive('Call ended.');
-  }
-
-  if (el('liveVoiceBtn')) el('liveVoiceBtn').addEventListener('click', startGeminiLive);
 })();
 </script>
 </body>
