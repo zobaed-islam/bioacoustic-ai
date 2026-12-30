@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>BioAcoustic AI - Listen to Your Heart &amp; Lungs in 15 Seconds</title>
 <meta name="description" content="Free, open-source acoustic bio-signal screening app. Press your phone to your chest for 15 seconds to check heart and lung sounds with plain-English AI guidance. Made with love by Pickko (MD Zobaed Islam Shanto).">
-<meta name="keywords" content="BioAcoustic AI, heart sound app, lung sound screening, acoustic bio-signal, open source health tech, PWA, Web APK, Gemini AI, PixelPie Media, Pickko">
+<meta name="keywords" content="BioAcoustic AI, heart sound app, lung sound screening, acoustic bio-signal, open source health tech, PWA, Gemini AI, PixelPie Media, Pickko">
 <meta name="author" content="MD Zobaed Islam Shanto (Pickko)">
 <meta name="robots" content="index, follow">
 <meta property="og:title" content="BioAcoustic AI - Your Phone Listens to Your Heart &amp; Lungs">
@@ -922,7 +922,7 @@
         </div>
         <h1 class="editorial-h1" style="font-size:clamp(1.75rem,7.2vw,2.2rem);">Allow Microphone</h1>
         <p class="editorial-sub" style="margin-top:10px;">BioAcoustic AI needs your phone mic to listen to your heart and lung sounds.</p>
-        <div id="micGateStatus" class="onboard-chip" style="margin-top:14px;">Private · Audio stays on your device</div>
+        <div id="micGateStatus" class="onboard-chip" style="margin-top:14px;">Audio is checked on your device first</div>
       </div>
 
       <div class="onboard-footer" style="width:100%;">
@@ -3024,7 +3024,7 @@
       if (res && res.token) authState.token = res.token;
     } catch (_) {}
     saveAuth();
-    finishAuthGate(`Signed in as ${email}`);
+    finishAuthGate(`Email saved: ${email}`);
   });
 
   el('gateGoogleBtn').addEventListener('click', async () => {
@@ -3032,6 +3032,7 @@
     try {
       const cf = getCfBase();
       const res = await fetch(`${cf}/api/auth/google`, { method: 'POST' }).then(r => r.json());
+      if (res && res.auth_url) { window.open(res.auth_url, '_blank', 'noopener'); if (st) st.textContent = 'Finish Google sign-in in the new tab.'; return; }
       if (res && res.token) {
         authState = { ...authState, provider: 'google', email: res.email || '', name: res.name || 'Google User', token: res.token };
         saveAuth();
@@ -3039,10 +3040,7 @@
         return;
       }
     } catch (_) {}
-    authState = { ...authState, provider: 'google', email: '', name: 'Google User', token: '' };
-    saveAuth();
-    if (st) st.textContent = 'Google session ready.';
-    setTimeout(() => finishAuthGate('Signed in with Google.'), 300);
+    if (st) st.textContent = 'Google sign-in is not configured yet. Use guest or email for now.';
   });
 
   function initAuthGate() {
