@@ -84,6 +84,23 @@ export default {
       return json({ reply: data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response.' });
     }
 
+    if (url.pathname === '/api/ai/live' && req.headers.get('Upgrade') === 'websocket') {
+      if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY not configured' }, 501);
+      const upstreamUrl = `https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${env.GEMINI_API_KEY}`;
+      const upstreamResp = await fetch(upstreamUrl, { headers: { Upgrade: 'websocket' } });
+      if (!upstreamResp.webSocket) return json({ error: 'Failed to connect to Gemini Live' }, 502);
+      const upstream = upstreamResp.webSocket;
+      upstream.accept();
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      server.accept();
+      server.addEventListener('message', (e) => { try { upstream.send(e.data); } catch (_) {} });
+      upstream.addEventListener('message', (e) => { try { server.send(e.data); } catch (_) {} });
+      server.addEventListener('close', () => { try { upstream.close(); } catch (_) {} });
+      upstream.addEventListener('close', () => { try { server.close(); } catch (_) {} });
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
     return json({ error: 'Not found' }, 404);
   },
 };
