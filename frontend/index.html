@@ -7,18 +7,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>BioAcoustic AI - Listen to Your Heart &amp; Lungs in 15 Seconds</title>
-<meta name="description" content="Free, open-source, voice-guided acoustic bio-signal screening app. Press your phone to your chest for 15 seconds to check heart and lung sounds with plain-English AI guidance. Made with love by Pickko (MD Zobaed Islam Shanto).">
+<meta name="description" content="Free, open-source acoustic bio-signal screening app. Press your phone to your chest for 15 seconds to check heart and lung sounds with plain-English AI guidance. Made with love by Pickko (MD Zobaed Islam Shanto).">
 <meta name="keywords" content="BioAcoustic AI, heart sound app, lung sound screening, acoustic bio-signal, open source health tech, PWA, Web APK, Gemini AI, PixelPie Media, Pickko">
 <meta name="author" content="MD Zobaed Islam Shanto (Pickko)">
 <meta name="robots" content="index, follow">
 <meta property="og:title" content="BioAcoustic AI - Your Phone Listens to Your Heart &amp; Lungs">
-<meta property="og:description" content="Voice-guided 15-second acoustic heart and lung screening with plain-English AI feedback, Guest/Email/Google sign-in, and cloud memory.">
+<meta property="og:description" content="15-second acoustic heart and lung screening with plain-English AI feedback, Guest/Email/Google sign-in, and cloud memory.">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="BioAcoustic AI">
-<meta name="twitter:description" content="Calm, voice-guided acoustic bio-signal screening from your phone. Made with love by Pickko.">
+<meta name="twitter:description" content="Calm acoustic bio-signal screening from your phone. Made with love by Pickko.">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"BioAcoustic AI","operatingSystem":"Web, Android, iOS","applicationCategory":"HealthApplication","description":"Open-source, non-diagnostic acoustic bio-signal capture and voice-guided AI screening app.","author":{"@type":"Person","name":"MD Zobaed Islam Shanto","alternateName":"Pickko","url":"https://pixelpiemedia.pages.dev/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"BioAcoustic AI","operatingSystem":"Web, Android, iOS","applicationCategory":"HealthApplication","description":"Open-source, non-diagnostic acoustic bio-signal capture and AI screening app.","author":{"@type":"Person","name":"MD Zobaed Islam Shanto","alternateName":"Pickko","url":"https://pixelpiemedia.pages.dev/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230ea5e9'/%3E%3Cstop offset='100%25' stop-color='%230c2340'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 50s-16-10-20-19.5C9 23.5 13.5 16.5 20.5 16.5c4.5 0 8 2.6 11.5 6.8 3.5-4.2 7-6.8 11.5-6.8 7 0 11.5 7 8.5 14C48 40 32 50 32 50z' fill='rgba(255,255,255,0.2)' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M17 31h6l4-8 6 15 4-7h10' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
@@ -171,6 +171,35 @@
     border-color: rgba(125, 211, 252, 0.75);
     color: #e0f2fe;
   }
+
+  /* PRE-ONBOARDING MICROPHONE PERMISSION GATE */
+  .mic-gate {
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    text-align: center;
+    padding: calc(22px + env(safe-area-inset-top, 0px)) 24px calc(28px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, rgba(6, 20, 38, 0.56) 0%, rgba(6, 20, 38, 0.25) 45%, rgba(5, 16, 26, 0.82) 100%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .mic-gate.hidden { display: none; }
+  .mic-hero-sq {
+    width: 82px;
+    height: 82px;
+    border-radius: 26px;
+    background: linear-gradient(145deg, #38bdf8 0%, #0284c7 58%, #0c2340 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.45);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 18px 42px rgba(4, 16, 32, 0.45);
+    display: grid;
+    place-items: center;
+    margin: 0 auto 18px;
+  }
+  .mic-hero-sq svg { width: 40px; height: 40px; color: #fff; }
 
   /* ONBOARDING SCREENS (Real Vector + Real HTML Typography + Real Buttons) */
   .onboard-wrap {
@@ -340,8 +369,9 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 6px 18px 124px;
-    scrollbar-width: none;
+    padding: 6px 18px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255,255,255,0.2) transparent;
   }
   .view-area::-webkit-scrollbar { display: none; }
   .app-view { display: none; min-height: 100%; padding-bottom: 14px; }
@@ -414,9 +444,14 @@
   }
   .orb-btn:active { transform: scale(0.95); }
   .orb-btn.recording {
-    border-color: rgba(251, 113, 133, 0.9);
-    background: radial-gradient(circle at 32% 28%, rgba(254, 205, 211, 0.45), rgba(225, 29, 72, 0.48) 65%, rgba(76, 5, 25, 0.5));
-    animation: orbBreath 1.2s infinite ease-in-out;
+    border-color: rgba(251, 113, 133, 0.95);
+    background: radial-gradient(circle at 32% 28%, rgba(254, 205, 211, 0.5), rgba(225, 29, 72, 0.52) 65%, rgba(76, 5, 25, 0.55));
+    transition: transform 0.08s linear;
+  }
+  .orb-btn.analyzing {
+    border-color: rgba(251, 191, 36, 0.95);
+    background: radial-gradient(circle at 32% 28%, rgba(254, 243, 199, 0.45), rgba(217, 119, 6, 0.45) 65%, rgba(69, 26, 3, 0.55));
+    animation: orbBreath 0.9s infinite ease-in-out;
   }
   @keyframes orbBreath {
     0%, 100% { transform: scale(1); }
@@ -580,13 +615,12 @@
     box-shadow: 0 0 14px rgba(125, 211, 252, 0.3);
   }
 
-  /* Floating Editorial Bottom Dock */
+  /* Non-overlapping Editorial Bottom Dock (Always Click-Safe!) */
   .dock-wrap {
-    position: absolute;
-    left: 18px;
-    right: 18px;
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    flex-shrink: 0;
+    padding: 8px 16px calc(12px + env(safe-area-inset-bottom, 0px));
     z-index: 12;
+    background: linear-gradient(180deg, rgba(6, 18, 32, 0) 0%, rgba(6, 18, 32, 0.55) 45%, rgba(6, 18, 32, 0.85) 100%);
   }
   .dock {
     display: grid;
@@ -778,8 +812,38 @@
       <path class="hud-star" d="M332 190 L336 202 L348 206 L336 210 L332 222 L328 210 L316 206 L328 202 Z" fill="rgba(255,255,255,0.92)"/>
     </svg>
 
+    <!-- PRE-ONBOARDING MICROPHONE PERMISSION GATE -->
+    <div id="micGateWrap" class="mic-gate" role="dialog" aria-label="Microphone Permission">
+      <div class="wordmark" style="align-self:flex-start;">
+        <span class="sq-icon sq-brand" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20.5s-6.8-4.3-8.6-8.4C2 9.1 4 6 7 6c1.9 0 3.4 1.1 5 2.9C13.6 7.1 15.1 6 17 6c3 0 5 3.1 3.6 6.1-1.8 4.1-8.6 8.4-8.6 8.4z" fill="rgba(255,255,255,0.18)"/>
+            <path d="M6.5 12h2.2l1.6-3.2 2.4 6.2 1.7-3h3.1"/>
+          </svg>
+        </span>
+        <span>BioAcoustic AI</span>
+      </div>
+
+      <div style="max-width:300px;">
+        <div class="mic-hero-sq" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="3" width="6" height="11" rx="3" fill="rgba(255,255,255,0.2)"/>
+            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/>
+          </svg>
+        </div>
+        <h1 class="editorial-h1" style="font-size:clamp(1.75rem,7.2vw,2.2rem);">Allow Microphone</h1>
+        <p class="editorial-sub" style="margin-top:10px;">BioAcoustic AI needs your phone mic to listen to your heart and lung sounds.</p>
+        <div id="micGateStatus" class="onboard-chip" style="margin-top:14px;">Private · Audio stays on your device</div>
+      </div>
+
+      <div class="onboard-footer" style="width:100%;">
+        <button id="allowMicBtn" class="cta-solid" type="button">Allow Microphone →</button>
+        <button id="skipMicBtn" class="glass-pill" type="button" style="background:rgba(9,21,36,0.5);">Skip for now (Demo / Upload)</button>
+      </div>
+    </div>
+
     <!-- LAYER 2A: REAL HTML/SVG ONBOARDING FLOW -->
-    <div id="onboardWrap" class="onboard-wrap" role="dialog" aria-label="Onboarding">
+    <div id="onboardWrap" class="onboard-wrap hidden" role="dialog" aria-label="Onboarding">
       <div class="topbar">
         <div class="wordmark">
           <span class="sq-icon sq-brand" aria-hidden="true">
@@ -827,10 +891,6 @@
           <span>BioAcoustic AI</span>
         </div>
         <div class="top-pills">
-          <button id="voiceToggleBtn" class="glass-pill top-icon-pill active" type="button">
-            <span class="sq-icon sq-sm sq-cerulean" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v16M8 8v8M16 8v8M4.5 11v2M19.5 11v2"/></svg></span>
-            <span id="voiceBtnLabel">Voice ON</span>
-          </button>
           <button id="openStudioBtn" class="glass-pill top-icon-pill" type="button">
             <span class="sq-icon sq-sm sq-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="6" y2="18"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="18" y1="8" x2="18" y2="16"/><circle cx="6" cy="10" r="1.8" fill="currentColor"/><circle cx="12" cy="14" r="1.8" fill="currentColor"/><circle cx="18" cy="11" r="1.8" fill="currentColor"/></svg></span>
             <span>Studio</span>
@@ -839,9 +899,9 @@
       </div>
 
       <!-- Subtle Live Voice Coach Strip -->
-      <div id="voiceStrip" class="voice-strip" title="Tap to repeat voice instruction">
+      <div id="voiceStrip" class="voice-strip" title="Recording status">
         <div id="voiceDot" class="voice-dot"></div>
-        <div id="voiceCaption" class="voice-text">Tap the orb to start a calm 15 second check, or choose Demo.</div>
+        <div id="voiceCaption" class="voice-text">Tap Listen for a 15 second check, or use Upload / Demo Signal.</div>
       </div>
 
       <div id="toast" class="toast"></div>
@@ -884,6 +944,11 @@
               <div class="result-top">
                 <div id="heroMetric" class="big-bpm">Ready</div>
                 <span id="heroBadge" class="status-badge">Awaiting Check</span>
+              </div>
+              <div id="heroMeta" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                <span id="heroModeChip" class="status-badge">Heart · 20-150 Hz</span>
+                <span id="heroSnrChip" class="status-badge">SNR --</span>
+                <span id="heroAiChip" class="status-badge">AI: Ready</span>
               </div>
               <div id="heroSummary" class="result-sub">
                 Press bottom mic gently against skin in a quiet spot, tap <strong>Listen</strong>, or try <strong>Demo</strong>.
@@ -960,7 +1025,7 @@
               <span id="aiCfgStatus" class="status-badge">Offline Rules</span>
             </div>
             <div style="margin-bottom:8px;">
-              <label class="field-lbl" for="geminiKeyInput">Gemini API Key (saved locally on device)</label>
+              <label class="field-lbl" for="geminiKeyInput">Optional Personal Gemini Key (uses Owner Main Key on Cloudflare if blank)</label>
               <input id="geminiKeyInput" class="glass-input" type="password" placeholder="AIza... (optional, enables live Gemini analysis)">
             </div>
             <div style="margin-bottom:9px;">
@@ -1122,7 +1187,7 @@
     {
       plate: 1,
       count: '02 / 03',
-      title: 'Guided by<br>Live Voice',
+      title: 'Clear Step-by-Step<br>Guidance',
       sub: 'Step-by-step 48 kHz raw capture with an automatic signal quality gate.',
       chip: 'Hold steady · 15s raw capture',
       cta: 'Continue →',
@@ -1162,12 +1227,13 @@
   // Audio, Voice & Screening state
   let audioCtx = null, audioBuffer = null, sourceNode = null, nodes = {};
   let isPlaying = false, startTime = 0, pauseOffset = 0, selStart = 0, selEnd = 0;
-  let isRecording = false, recStream = null, recWorkletNode = null, recScriptNode = null;
+  let isRecording = false, recStream = null, recWorkletNode = null, recScriptNode = null, recSilentGain = null;
+  let recMediaRecorder = null, recMediaChunks = [], recPeakLive = 0;
   let recChunks = [], recSampleRate = 48000, recStartMs = 0, recTimerId = null;
+  let orbState = 'idle'; // 'idle' | 'recording' | 'analyzing'
   const CAPTURE_SEC = 15;
 
   let currentMode = 'heart';
-  let voiceEnabled = true;
   let lastDsp = null, lastOutcome = null, qaHistory = [];
 
   const MODE_PRESETS = {
@@ -1203,19 +1269,11 @@
     t._t = setTimeout(() => { t.className = 'toast'; }, 3800);
   }
 
-  function speakText(text, onDone = null) {
-    el('voiceCaption').textContent = text;
-    if (!voiceEnabled || !('speechSynthesis' in window)) { if (onDone) onDone(); return; }
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.rate = 1.02;
-      u.onstart = () => el('voiceDot').classList.add('speaking');
-      u.onend = () => { el('voiceDot').classList.remove('speaking'); if (onDone) onDone(); };
-      u.onerror = () => { el('voiceDot').classList.remove('speaking'); if (onDone) onDone(); };
-      window.speechSynthesis.speak(u);
-    } catch (_) { if (onDone) onDone(); }
+  function setStatusCaption(text) {
+    const cap = el('voiceCaption');
+    if (cap) cap.textContent = text;
   }
+  function speakText(text) { setStatusCaption(text); }
 
   function esc(str) {
     return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
@@ -1293,14 +1351,7 @@
   document.querySelectorAll('.dock-btn').forEach(btn => btn.addEventListener('click', () => { vibrate(12); switchView(btn.dataset.view); }));
   el('goQaBtn').addEventListener('click', () => { switchView('qa'); renderQuickQaForm(); });
 
-  el('voiceToggleBtn').addEventListener('click', () => {
-    voiceEnabled = !voiceEnabled;
-    el('voiceBtnLabel').textContent = voiceEnabled ? 'Voice ON' : 'Voice OFF';
-    el('voiceToggleBtn').classList.toggle('active', voiceEnabled);
-    if (!voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-    else speakText(el('voiceCaption').textContent);
-  });
-  el('voiceStrip').addEventListener('click', () => speakText(el('voiceCaption').textContent));
+
 
   // Studio Drawer
   el('openStudioBtn').addEventListener('click', () => {
@@ -1440,7 +1491,6 @@
     }
   });
 
-  // One-Tap Guided 15s Raw Mic Recording
   async function startCapture() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showToast('Mic unavailable here. Tap Demo Signal or Upload.', 'warn');
@@ -1448,60 +1498,135 @@
     }
     try {
       stopPlayback();
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-      recStream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, sampleRate: 48000, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      });
-      initAudio(48000); recSampleRate = audioCtx.sampleRate; recChunks = [];
-      const src = audioCtx.createMediaStreamSource(recStream);
-      if (audioCtx.audioWorklet) {
-        const code = `class P extends AudioWorkletProcessor{process(i){if(i[0]&&i[0][0])this.port.postMessage(new Float32Array(i[0][0]));return true;}}registerProcessor('p',P);`;
-        const u = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
-        await audioCtx.audioWorklet.addModule(u); URL.revokeObjectURL(u);
-        recWorkletNode = new AudioWorkletNode(audioCtx, 'p');
-        recWorkletNode.port.onmessage = ev => recChunks.push(ev.data);
-        src.connect(recWorkletNode);
-      } else {
-        recScriptNode = audioCtx.createScriptProcessor(4096, 1, 1);
-        recScriptNode.onaudioprocess = ev => recChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
-        src.connect(recScriptNode); recScriptNode.connect(audioCtx.destination);
+      recChunks = []; recMediaChunks = []; recPeakLive = 0;
+
+      try {
+        recStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        });
+      } catch (_) {
+        recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       }
-      isRecording = true; vibrate(30); recStartMs = Date.now();
-      el('recordBtn').classList.add('recording');
+
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      recSampleRate = audioCtx.sampleRate;
+      const src = audioCtx.createMediaStreamSource(recStream);
+
+      // Android Chrome zeroes capture nodes unless connected to destination via a silent zero-gain sink!
+      recSilentGain = audioCtx.createGain();
+      recSilentGain.gain.value = 0.0;
+      recSilentGain.connect(audioCtx.destination);
+
+      const trackPeak = arr => {
+        let p = 0;
+        for (let i = 0; i < arr.length; i += 4) { const a = Math.abs(arr[i]); if (a > p) p = a; }
+        recPeakLive = p > recPeakLive ? p : (recPeakLive * 0.85 + p * 0.15);
+      };
+
+      if (audioCtx.createScriptProcessor) {
+        recScriptNode = audioCtx.createScriptProcessor(4096, 1, 1);
+        recScriptNode.onaudioprocess = ev => {
+          const ch = new Float32Array(ev.inputBuffer.getChannelData(0));
+          recChunks.push(ch);
+          trackPeak(ch);
+        };
+        src.connect(recScriptNode);
+        recScriptNode.connect(recSilentGain);
+      }
+
+      if (typeof MediaRecorder !== 'undefined') {
+        try {
+          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+          recMediaRecorder = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream);
+          recMediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) recMediaChunks.push(e.data); };
+          recMediaRecorder.start(250);
+        } catch (_) { recMediaRecorder = null; }
+      }
+
+      isRecording = true; orbState = 'recording'; vibrate(30); recStartMs = Date.now();
+      el('recordBtn').className = 'orb-btn recording';
       el('orbMainLbl').textContent = 'Stop';
+      el('voiceCaption').textContent = `Recording ${currentMode}... hold steady against chest in a quiet spot.`;
       const ring = el('recProgressRing'), circ = 527.8;
+
       recTimerId = setInterval(() => {
         const sec = (Date.now() - recStartMs) / 1000;
-        el('orbSubLbl').textContent = `${Math.max(0, CAPTURE_SEC - sec).toFixed(1)}s left`;
+        const db = recPeakLive > 1e-5 ? Math.max(-60, Math.round(20 * Math.log10(recPeakLive))) : -60;
+        el('orbSubLbl').textContent = `${Math.max(0, CAPTURE_SEC - sec).toFixed(1)}s · ${db} dB`;
+        const sc = 1 + Math.min(0.18, recPeakLive * 1.4);
+        el('recordBtn').style.transform = `scale(${sc.toFixed(3)})`;
         ring.style.strokeDashoffset = (circ * (1 - Math.min(1, sec / CAPTURE_SEC))).toFixed(1);
         if (sec >= CAPTURE_SEC) stopCapture(true);
       }, 100);
     } catch (err) {
-      showToast(`Mic blocked (${err.message}). Tap Demo Signal or Upload.`, 'warn');
+      showToast(`Mic error: ${err.message}. Check permission or tap Demo Signal.`, 'warn');
     }
   }
 
-  function stopCapture(autoRun = true) {
+  async function stopCapture(autoRun = true) {
     if (!isRecording) return;
     isRecording = false; clearInterval(recTimerId);
-    if (recWorkletNode) { recWorkletNode.disconnect(); recWorkletNode = null; }
-    if (recScriptNode) { recScriptNode.disconnect(); recScriptNode = null; }
+    el('recordBtn').style.transform = '';
+    if (recWorkletNode) { try { recWorkletNode.disconnect(); } catch (_) {} recWorkletNode = null; }
+    if (recScriptNode) { try { recScriptNode.disconnect(); } catch (_) {} recScriptNode = null; }
+    if (recSilentGain) { try { recSilentGain.disconnect(); } catch (_) {} recSilentGain = null; }
+
+    let mediaBlob = null;
+    if (recMediaRecorder && recMediaRecorder.state !== 'inactive') {
+      mediaBlob = await new Promise(resolve => {
+        const mr = recMediaRecorder;
+        mr.onstop = () => resolve(recMediaChunks.length ? new Blob(recMediaChunks, { type: mr.mimeType || 'audio/webm' }) : null);
+        try { mr.stop(); } catch (_) { resolve(null); }
+      });
+    }
+    recMediaRecorder = null;
     if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
-    el('recordBtn').classList.remove('recording');
-    el('orbMainLbl').textContent = 'Listen';
-    el('orbSubLbl').textContent = '15s Raw Mic';
     el('recProgressRing').style.strokeDashoffset = '527.8';
     vibrate(25);
+
     const len = recChunks.reduce((a, c) => a + c.length, 0);
-    if (len < 1000) { showToast('Capture too short. Hold steady for 10-15s.', 'warn'); return; }
-    const merged = new Float32Array(len); let off = 0;
-    for (const c of recChunks) { merged.set(c, off); off += c.length; }
-    const buf = audioCtx.createBuffer(1, len, recSampleRate); buf.copyToChannel(merged, 0);
-    loadBuffer(buf);
+    let rawBuf = null, rawPeak = 0;
+    if (len >= 1000) {
+      const merged = new Float32Array(len); let off = 0;
+      for (const c of recChunks) { merged.set(c, off); off += c.length; }
+      for (let i = 0; i < merged.length; i += 4) { const a = Math.abs(merged[i]); if (a > rawPeak) rawPeak = a; }
+      rawBuf = audioCtx.createBuffer(1, len, recSampleRate);
+      rawBuf.copyToChannel(merged, 0);
+    }
+
+    let finalBuf = rawBuf;
+    if ((!finalBuf || rawPeak < 0.0008) && mediaBlob && mediaBlob.size > 500) {
+      try {
+        const decoded = await audioCtx.decodeAudioData(await mediaBlob.arrayBuffer());
+        const dm = getMono(decoded);
+        let dPeak = 0;
+        for (let i = 0; i < dm.length; i += 4) { const a = Math.abs(dm[i]); if (a > dPeak) dPeak = a; }
+        if (dPeak > rawPeak) {
+          finalBuf = decoded;
+          showToast('Recovered audio via MediaRecorder fallback.', 'ok');
+        }
+      } catch (_) {}
+    }
+
+    if (!finalBuf) {
+      orbState = 'idle';
+      el('recordBtn').className = 'orb-btn';
+      el('orbMainLbl').textContent = 'Listen';
+      el('orbSubLbl').textContent = '15s Raw Mic';
+      showToast('No audio captured. Hold steady for 8-15 seconds or check mic permission.', 'warn');
+      return;
+    }
+
+    loadBuffer(finalBuf);
     if (autoRun) runAnalysis();
   }
 
-  el('recordBtn').addEventListener('click', () => isRecording ? stopCapture(true) : startCapture());
+  el('recordBtn').addEventListener('click', () => {
+    if (isRecording) stopCapture(true);
+    else startCapture();
+  });
 
   el('demoBtn').addEventListener('click', () => {
     vibrate(15); stopPlayback(); initAudio();
@@ -1626,41 +1751,175 @@
     return out;
   }
 
+  function encodeCompactWavBase64(buf, maxSec = 18) {
+    const src = getMono(buf);
+    const inSr = buf.sampleRate;
+    const outSr = 16000;
+    const limitIn = Math.min(src.length, Math.floor(inSr * maxSec));
+    const ratio = inSr / outSr;
+    const outLen = Math.max(1, Math.floor(limitIn / ratio));
+    const ab = new ArrayBuffer(44 + outLen * 2);
+    const v = new DataView(ab);
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + outLen * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, outSr, true); v.setUint32(28, outSr * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, outLen * 2, true);
+    let o = 44;
+    for (let i = 0; i < outLen; i++) {
+      const idx = Math.min(limitIn - 1, Math.floor(i * ratio));
+      const smp = Math.max(-1, Math.min(1, src[idx]));
+      v.setInt16(o, smp < 0 ? smp * 0x8000 : smp * 0x7FFF, true);
+      o += 2;
+    }
+    const bytes = new Uint8Array(ab);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    return btoa(bin);
+  }
+
+  async function runAiAudioAnalysis(dsp, buf) {
+    const userKey = (aiConfig.key || '').trim();
+    const cfBase = (el('cfApiInput')?.value || authState.cfUrl || '').trim().replace(/\/$/, '');
+    if (!userKey && !cfBase.startsWith('https://')) return null;
+
+    const wavB64 = encodeCompactWavBase64(buf, 16);
+    const model = aiConfig.model || 'gemini-2.5-flash';
+    const promptText = `You are a calm, non-diagnostic acoustic bio-signal screening AI. Listen carefully to the attached ${dsp.mode}-mode audio recording AND review the deterministic DSP metrics: ${JSON.stringify(dsp)}. Patient baseline HR: ${patientContext.baseline.resting_hr_bpm} bpm. Describe in 1-2 plain-English sentences (easy for ages 10 to 90+) what you hear (clarity, rhythm steadiness, breathing/noise character) and return STRICT JSON: {"status":"Within Baseline"|"Re-record Needed"|"Track & Monitor"|"Seek Clinical Evaluation","confidence":0.0-1.0,"summary":"plain-English audio + DSP summary","heard_features":"short phrase describing acoustic quality","next_steps":["step 1","step 2"]}. Never diagnose diseases.`;
+
+    // Tier 1: User's own Gemini API key directly
+    if (userKey) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(userKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: promptText }, { inlineData: { mimeType: 'audio/wav', data: wavB64 } }] }],
+          generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+        })
+      });
+      if (!resp.ok) throw new Error(`Gemini Audio HTTP ${resp.status}`);
+      const data = await resp.json();
+      const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      return { engine: 'Gemini Audio (Your Key)', parsed };
+    }
+
+    // Tier 2: Owner's main fallback key securely hosted on Cloudflare Worker
+    const headers = { 'Content-Type': 'application/json' };
+    if (authState.token) headers['Authorization'] = `Bearer ${authState.token}`;
+    const resp = await fetch(`${cfBase}/api/ai/analyze-audio`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ dsp, audio_base64: wavB64, mime_type: 'audio/wav', baseline: patientContext.baseline })
+    });
+    if (!resp.ok) throw new Error(`Cloud AI HTTP ${resp.status}`);
+    const data = await resp.json();
+    return { engine: 'Gemini Audio (Main Key)', parsed: data };
+  }
+
+  function autocorrBpm(env, envFs = 50) {
+    const n = env.length;
+    if (n < envFs * 3) return null;
+    const mean = env.reduce((a, b) => a + b, 0) / n;
+    const x = env.map(v => v - mean);
+    const minLag = Math.floor(envFs * 0.40);
+    const maxLag = Math.min(Math.floor(n * 0.45), Math.floor(envFs * 1.45));
+    let bestLag = -1, bestCorr = -Infinity, zeroLag = 0;
+    for (let i = 0; i < n; i++) zeroLag += x[i] * x[i];
+    if (zeroLag < 1e-12) return null;
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let sum = 0;
+      for (let i = 0; i < n - lag; i++) sum += x[i] * x[i + lag];
+      const norm = sum / zeroLag;
+      if (norm > bestCorr) { bestCorr = norm; bestLag = lag; }
+    }
+    if (bestLag <= 0 || bestCorr < 0.08) return null;
+    return { bpm: Math.round((60 * envFs / bestLag) * 10) / 10, strength: Math.round(bestCorr * 100) / 100 };
+  }
+
   async function runAnalysis() {
     if (!audioBuffer) return;
     saveContext();
-    const hp = parseFloat(el('hpSlider').value), lp = parseFloat(el('lpSlider').value), nh = parseInt(el('notchSelect').value, 10);
-    const { sr, raw, filt } = await offlineBand(audioBuffer, hp, lp, nh);
-    const dur = raw.length / sr;
-    let pk = 0, sq = 0, clip = 0;
-    for (let i = 0; i < raw.length; i++) { const a = Math.abs(raw[i]); if (a > pk) pk = a; sq += raw[i] * raw[i]; if (a >= 0.98) clip++; }
-    const rms = Math.sqrt(sq / Math.max(1, raw.length)), clipR = clip / Math.max(1, raw.length);
+    orbState = 'analyzing';
+    el('recordBtn').className = 'orb-btn analyzing';
+    el('orbMainLbl').textContent = 'Deep Scan';
+    el('orbSubLbl').textContent = '1/4 Recovering...';
 
+    const hp = parseFloat(el('hpSlider').value), lp = parseFloat(el('lpSlider').value), nh = parseInt(el('notchSelect').value, 10);
+    if (el('heroModeChip')) el('heroModeChip').textContent = `${currentMode.toUpperCase()} · ${hp}-${lp} Hz`;
+    if (el('heroAiChip')) el('heroAiChip').textContent = 'Effort Mode: 1/4';
+    el('heroMetric').textContent = 'Analyzing...';
+    el('heroBadge').textContent = 'Effort Mode';
+    el('heroBadge').className = 'status-badge warn';
+    el('heroSummary').textContent = 'Stage 1/4: Removing DC offset and auto-boosting faint bio-signals...';
+    await new Promise(r => setTimeout(r, 120));
+
+    const sr = audioBuffer.sampleRate;
+    const rawIn = getMono(audioBuffer);
+    const dur = rawIn.length / sr;
+    let sumRaw = 0, rawPeak = 0, clip = 0;
+    for (let i = 0; i < rawIn.length; i++) sumRaw += rawIn[i];
+    const dc = sumRaw / Math.max(1, rawIn.length);
+    const clean = new Float32Array(rawIn.length);
+    for (let i = 0; i < rawIn.length; i++) {
+      const v = rawIn[i] - dc;
+      clean[i] = v;
+      const a = Math.abs(v);
+      if (a > rawPeak) rawPeak = a;
+      if (a >= 0.98) clip++;
+    }
+    const clipR = clip / Math.max(1, rawIn.length);
+
+    if (rawPeak < 0.0001 || dur < 1.0) {
+      orbState = 'idle';
+      el('recordBtn').className = 'orb-btn';
+      el('orbMainLbl').textContent = 'Listen';
+      el('orbSubLbl').textContent = '15s Raw Mic';
+      el('heroMetric').textContent = 'Mic Silent';
+      el('heroBadge').textContent = '0% Signal';
+      el('heroBadge').className = 'status-badge danger';
+      if (el('heroAiChip')) el('heroAiChip').textContent = 'No Audio Data';
+      el('heroSummary').textContent = 'Pure digital silence detected (0.000 peak). Some in-app previews block live mic audio; open in Chrome for live recording, or use Upload / Demo Signal.';
+      setStatusCaption('Mic sent pure silence. Open in Chrome for live mic, or use Upload / Demo Signal.');
+      return;
+    }
+
+    const boostFactor = Math.min(125, Math.max(1, 0.5 / rawPeak));
+    const boostDb = Math.round(20 * Math.log10(boostFactor) * 10) / 10;
+    const normBuf = audioCtx.createBuffer(1, clean.length, sr);
+    const normCh = new Float32Array(clean.length);
+    for (let i = 0; i < clean.length; i++) normCh[i] = Math.max(-1, Math.min(1, clean[i] * boostFactor));
+    normBuf.copyToChannel(normCh, 0);
+
+    el('orbSubLbl').textContent = '2/4 Filtering...';
+    if (el('heroAiChip')) el('heroAiChip').textContent = 'Effort Mode: 2/4';
+    el('heroSummary').textContent = `Stage 2/4: Applied +${boostDb} dB adaptive recovery; scanning Heart, Lungs, and Cough bands...`;
+    await new Promise(r => setTimeout(r, 120));
+
+    const { filt } = await offlineBand(normBuf, hp, lp, nh);
     const fLen = Math.max(1, Math.floor(sr * 0.25)), nF = Math.floor(filt.length / fLen), fR = [];
     for (let f = 0; f < nF; f++) { let s = 0, b = f * fLen; for (let j = 0; j < fLen; j++) s += filt[b + j] * filt[b + j]; fR.push(Math.sqrt(s / fLen) + 1e-12); }
     fR.sort((a, b) => a - b);
-    const snrDb = 20 * Math.log10((fR[Math.floor(fR.length * 0.85)] || 1e-12) / Math.max(fR[Math.floor(fR.length * 0.25)] || 1e-12, 1e-12));
+    const snrDb = nF >= 4
+      ? 20 * Math.log10((fR[Math.floor(fR.length * 0.85)] || 1e-12) / Math.max(fR[Math.floor(fR.length * 0.20)] || 1e-12, 1e-12))
+      : 0;
 
-    const reasons = [];
-    if (dur < 6) reasons.push('Clip under 6s');
-    if (pk < 0.003 || rms < 0.0003) reasons.push('Signal too faint');
-    if (clipR > 0.02) reasons.push('Clipping detected');
-    if (snrDb < 3.5) reasons.push(`Low SNR (${snrDb.toFixed(1)} dB)`);
-    const passed = reasons.length === 0;
+    el('orbSubLbl').textContent = '3/4 Heart & Breath...';
+    if (el('heroAiChip')) el('heroAiChip').textContent = 'Effort Mode: 3/4';
+    await new Promise(r => setTimeout(r, 120));
 
-    // Heart BPM (0.42s refractory + median-filtered RR intervals)
-    const hBand = await offlineBand(audioBuffer, 20, 150, nh);
+    const hBand = await offlineBand(normBuf, 20, 150, nh);
     const hStep = Math.max(1, Math.floor(sr / 50)), hEnv = [];
     for (let i = 0; i < hBand.filt.length; i += hStep) { let s = 0, c = 0; for (let j = 0; j < hStep * 3 && i + j < hBand.filt.length; j++) { s += Math.abs(hBand.filt[i + j]); c++; } hEnv.push(s / Math.max(1, c)); }
     const hM = hEnv.reduce((a, b) => a + b, 0) / Math.max(1, hEnv.length);
     const hS = Math.sqrt(hEnv.reduce((a, b) => a + (b - hM) ** 2, 0) / Math.max(1, hEnv.length));
-    const hP = peaks(hEnv, 22, hM + hS * 0.85);
-    let estBpm = null, beatCv = null;
+    const hP = peaks(hEnv, 22, hM + hS * 0.7);
+    let estBpm = null, beatCv = null, method = 'peak-interval';
     if (hP.length >= 4) {
       const rrRaw = [];
       for (let i = 1; i < hP.length; i++) { const dt = (hP[i] - hP[i - 1]) / 50; if (dt >= 0.42 && dt <= 1.55) rrRaw.push(dt); }
       if (rrRaw.length >= 3) {
-        const s = [...rrRaw].sort((a, b) => a - b), med = s[Math.floor(s.length / 2)];
+        const sorted = [...rrRaw].sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)];
         const rr = rrRaw.filter(v => Math.abs(v - med) <= med * 0.35);
         if (rr.length >= 3) {
           const m = rr.reduce((a, b) => a + b, 0) / rr.length;
@@ -1670,14 +1929,15 @@
         }
       }
     }
+    const ac = autocorrBpm(hEnv, 50);
+    if (estBpm === null && ac) { estBpm = ac.bpm; method = `autocorr (r=${ac.strength})`; }
 
-    // Breathing RPM
-    const bBand = await offlineBand(audioBuffer, 300, Math.min(4000, sr / 2 - 100), nh);
+    const bBand = await offlineBand(normBuf, 300, Math.min(4000, sr / 2 - 100), nh);
     const bStep = Math.max(1, Math.floor(sr / 10)), bEnv = [];
     for (let i = 0; i < bBand.filt.length; i += bStep) { let s = 0, c = 0; for (let j = 0; j < bStep * 4 && i + j < bBand.filt.length; j++) { s += Math.abs(bBand.filt[i + j]); c++; } bEnv.push(s / Math.max(1, c)); }
     const bM = bEnv.reduce((a, b) => a + b, 0) / Math.max(1, bEnv.length);
     const bS = Math.sqrt(bEnv.reduce((a, b) => a + (b - bM) ** 2, 0) / Math.max(1, bEnv.length));
-    const bP = peaks(bEnv, 20, bM + bS * 0.55);
+    const bP = peaks(bEnv, 20, bM + bS * 0.5);
     let estRr = null;
     if (bP.length >= 2) {
       const ivs = []; for (let i = 1; i < bP.length; i++) { const dt = (bP[i] - bP[i - 1]) / 10; if (dt >= 2 && dt <= 9) ivs.push(dt); }
@@ -1686,43 +1946,92 @@
 
     const baseHr = patientContext.baseline.resting_hr_bpm || 70;
     const delta = estBpm !== null ? Math.round((estBpm - baseHr) * 10) / 10 : null;
-    lastDsp = { mode: currentMode, duration_sec: Math.round(dur * 10) / 10, sample_rate_hz: sr, quality_gate: { passed, snr_db: Math.round(snrDb * 10) / 10, clipping_ratio: clipR, reasons }, estimated_bpm: estBpm, beat_regularity_cv: beatCv, estimated_rr_rpm: estRr, baseline_hr_delta_bpm: delta };
+    const lowConfidence = snrDb < 4.0 || dur < 6.0 || clipR > 0.03;
 
-    // Populate Pro Studio Drawer metrics
+    lastDsp = {
+      mode: currentMode,
+      duration_sec: Math.round(dur * 10) / 10,
+      sample_rate_hz: sr,
+      adaptive_boost_db: boostDb,
+      bpm_method: method,
+      quality_gate: { passed: true, low_confidence: lowConfidence, snr_db: Math.round(snrDb * 10) / 10, clipping_ratio: clipR },
+      estimated_bpm: estBpm,
+      beat_regularity_cv: beatCv,
+      estimated_rr_rpm: estRr,
+      baseline_hr_delta_bpm: delta
+    };
+
     el('mSnr').textContent = `${snrDb.toFixed(1)} dB`;
     el('mBpm').textContent = estBpm !== null ? `${estBpm}` : '--';
     el('mCv').textContent = beatCv !== null ? `${beatCv}` : '--';
     el('mRr').textContent = estRr !== null ? `${estRr}` : '--';
     el('mDelta').textContent = delta !== null ? `${delta >= 0 ? '+' : ''}${delta}` : '--';
     el('mClip').textContent = `${(clipR * 100).toFixed(1)}%`;
+    if (el('heroSnrChip')) el('heroSnrChip').textContent = `SNR ${snrDb.toFixed(1)} dB`;
+    if (el('studioBackdrop').classList.contains('open')) { drawWaveform(); setTimeout(computeSpectrogram, 20); }
 
-    // Calm Hero Result Card
-    if (!passed) {
-      el('heroMetric').textContent = 'Re-record';
-      el('heroBadge').textContent = 'Low Signal';
-      el('heroBadge').className = 'status-badge danger';
-      el('heroSummary').textContent = `Blocked by quality gate (${reasons.join(', ')}). Move to a quieter spot and press mic firmly to skin.`;
-      speakText(`Signal blocked: ${reasons.join(', ')}. Please re-record in a quieter spot.`);
-      return;
-    }
-
-    el('heroMetric').textContent = estBpm !== null ? `${estBpm} bpm` : (estRr !== null ? `${estRr} rpm` : 'Clean Audio');
-    const ambiguous = (delta !== null && Math.abs(delta) >= 15) || (beatCv !== null && beatCv > 0.18);
-    if (ambiguous) {
+    el('heroMetric').textContent = estBpm !== null ? `${estBpm} bpm` : (estRr !== null ? `${estRr} rpm` : 'Signal Analyzed');
+    const ambiguous = lowConfidence || (delta !== null && Math.abs(delta) >= 15) || (beatCv !== null && beatCv > 0.18);
+    if (lowConfidence) {
+      el('heroBadge').textContent = 'Low Conf · Deep Scan';
+      el('heroBadge').className = 'status-badge warn';
+      el('goQaBtn').classList.add('pill-primary-glow');
+      el('heroSummary').textContent = `Auto-boosted +${boostDb} dB (${dur.toFixed(1)}s, SNR ${snrDb.toFixed(1)} dB). ${estBpm !== null ? 'Estimated ' + estBpm + ' bpm via ' + method : 'Heartbeats faint against room noise'}${estRr !== null ? ' · Breathing ~' + estRr + ' rpm' : ''}. Tap Quick Q&A for guided check-in.`;
+    } else if (ambiguous) {
       el('heroBadge').textContent = 'Quick Q&A Needed';
       el('heroBadge').className = 'status-badge warn';
       el('goQaBtn').classList.add('pill-primary-glow');
-      el('heroSummary').textContent = `SNR ${snrDb.toFixed(1)} dB passed. Variance from your ${baseHr} bpm baseline detected. Tap Quick Q&A for AI context check.`;
-      speakText(`Quality gate passed at ${estBpm ?? 'N/A'} beats per minute. Tap Quick Q and A for 4 fast context questions.`);
+      el('heroSummary').textContent = `Deep scan complete (+${boostDb} dB boost, SNR ${snrDb.toFixed(1)} dB). Variance from your ${baseHr} bpm baseline detected. Tap Quick Q&A for guided check-in.`;
     } else {
       el('heroBadge').textContent = 'Within Baseline';
       el('heroBadge').className = 'status-badge ok';
       el('goQaBtn').classList.remove('pill-primary-glow');
-      el('heroSummary').textContent = `SNR ${snrDb.toFixed(1)} dB · Regularity CV ${beatCv ?? '--'} · Aligns with your ${baseHr} bpm baseline.`;
-      lastOutcome = { status: 'Within Baseline', confidence: 0.8, summary: el('heroSummary').textContent, next_steps: ['Save check to History or open Studio for spectrogram details.'] };
-      speakText(`Check complete. ${estBpm ?? ''} beats per minute, within your baseline.`);
+      el('heroSummary').textContent = `Deep scan complete (${method}, SNR ${snrDb.toFixed(1)} dB, CV ${beatCv ?? '--'}). Aligns with your ${baseHr} bpm baseline.`;
     }
-    if (el('studioBackdrop').classList.contains('open')) { drawWaveform(); setTimeout(computeSpectrogram, 20); }
+
+    lastOutcome = {
+      status: ambiguous ? 'Track & Monitor' : 'Within Baseline',
+      confidence: lowConfidence ? 0.48 : 0.80,
+      summary: el('heroSummary').textContent,
+      next_steps: lowConfidence
+        ? ['For higher clarity, press mic firmly against bare chest away from fans.', 'Run Quick Q&A for a guided symptom check-in.']
+        : ['Save this check to History or run Quick Q&A anytime.']
+    };
+
+    const hasAiRoute = Boolean((aiConfig.key || '').trim() || ((el('cfApiInput')?.value || authState.cfUrl || '').trim().startsWith('https://')));
+    if (hasAiRoute) {
+      el('orbSubLbl').textContent = '4/4 AI Listening...';
+      if (el('heroAiChip')) el('heroAiChip').textContent = 'AI: Listening...';
+      try {
+        const aiRes = await runAiAudioAnalysis(lastDsp, normBuf);
+        if (aiRes && aiRes.parsed && aiRes.parsed.summary) {
+          const p = aiRes.parsed;
+          if (el('heroAiChip')) { el('heroAiChip').textContent = aiRes.engine; el('heroAiChip').className = 'status-badge ok'; }
+          const heard = p.heard_features ? ` [${p.heard_features}]` : '';
+          el('heroSummary').textContent = `${p.summary}${heard}`;
+          if (p.status) {
+            el('heroBadge').textContent = p.status;
+            el('heroBadge').className = 'status-badge ' + (p.status === 'Within Baseline' ? 'ok' : (p.status === 'Seek Clinical Evaluation' ? 'danger' : 'warn'));
+          }
+          lastOutcome = {
+            status: p.status || lastOutcome.status,
+            confidence: typeof p.confidence === 'number' ? p.confidence : lastOutcome.confidence,
+            summary: p.summary,
+            next_steps: Array.isArray(p.next_steps) ? p.next_steps : lastOutcome.next_steps
+          };
+        }
+      } catch (err) {
+        if (el('heroAiChip')) { el('heroAiChip').textContent = 'Deep Local DSP'; el('heroAiChip').className = 'status-badge warn'; }
+      }
+    } else {
+      if (el('heroAiChip')) el('heroAiChip').textContent = 'Deep Local DSP';
+    }
+
+    orbState = 'idle';
+    el('recordBtn').className = 'orb-btn';
+    el('orbMainLbl').textContent = 'Listen Again';
+    el('orbSubLbl').textContent = '15s Raw Mic';
+    setStatusCaption('Analysis complete. Review below or tap Quick Q&A.');
   }
 
   // Quick Q&A with Selectable Chips + Custom Answer
@@ -2060,12 +2369,64 @@
     const u = URL.createObjectURL(encWav(await off.startRendering())); const a = document.createElement('a'); a.href = u; a.download = `bioacoustic_${currentMode}_filtered.wav`; a.click(); URL.revokeObjectURL(u);
   });
 
+  function closeMicGateToOnboarding() {
+    const g = el('micGateWrap');
+    if (g) g.classList.add('hidden');
+    el('onboardWrap').classList.remove('hidden');
+    renderOnboarding(0);
+  }
+
+  async function requestMicBeforeOnboarding() {
+    const st = el('micGateStatus'), btn = el('allowMicBtn');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (st) st.textContent = 'Mic unavailable in this viewer · continue with Demo';
+      setTimeout(closeMicGateToOnboarding, 700);
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Requesting Access...';
+    try {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+      stream.getTracks().forEach(t => t.stop());
+      if (st) st.textContent = 'Microphone allowed! Starting guide...';
+      vibrate(20);
+      setTimeout(closeMicGateToOnboarding, 350);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = 'Try Again →';
+      if (st) st.textContent = 'Mic denied · tap Skip to use Demo / Upload';
+    }
+  }
+
+  el('allowMicBtn').addEventListener('click', requestMicBeforeOnboarding);
+  el('skipMicBtn').addEventListener('click', closeMicGateToOnboarding);
+
+  async function initMicGate() {
+    if (navigator.permissions && navigator.permissions.query) {
+      try {
+        const res = await navigator.permissions.query({ name: 'microphone' });
+        if (res.state === 'granted') {
+          closeMicGateToOnboarding();
+          return;
+        }
+      } catch (_) {}
+    }
+    el('micGateWrap').classList.remove('hidden');
+    el('onboardWrap').classList.add('hidden');
+  }
+
   window.addEventListener('load', () => {
     syncSliders();
     loadContext();
     loadAiConfig();
     loadAuth();
     renderOnboarding(0);
+    initMicGate();
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       try { navigator.serviceWorker.register('./sw.js').catch(() => {}); } catch (_) {}
     }

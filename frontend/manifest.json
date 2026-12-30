@@ -1,7 +1,7 @@
 {
   "name": "BioAcoustic AI",
   "short_name": "BioAcoustic",
-  "description": "Voice-guided 15-second acoustic heart & lung screening. Made with love by Pickko.",
+  "description": "15-second acoustic heart & lung screening PWA. Non-diagnostic screening tool only. Made with love by Pickko.",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",

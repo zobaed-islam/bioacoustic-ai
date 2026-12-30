@@ -1,6 +1,6 @@
 # BioAcoustic AI
 
-> Your phone listens to your heart and lungs, guides you with a calm voice for 15 seconds, and tells you in plain English whether you look within your baseline or should check with a doctor.
+> Your phone listens to your heart and lungs for 15 seconds and tells you in plain English whether you look within your baseline or should check with a doctor.
 
 ![BioAcoustic AI Announcement Poster](assets/posters/bioacoustic_announcement_poster_3x4.jpg)
 
@@ -11,7 +11,7 @@
 
 ## What It Does (Simple for Ages 10 to 90+)
 1. **Press phone to your chest** in a quiet spot (or tap **Demo Signal** / **Upload**).
-2. **A calm live voice guides you** through a 15-second raw 48 kHz recording.
+2. **Effort-Mode 48 kHz DSP** captures a clean 15-second raw recording with adaptive auto-boost.
 3. **Get a plain-English answer** with one-tap symptom check-in questions and optional Gemini AI follow-up chat.
 
 ## Features
