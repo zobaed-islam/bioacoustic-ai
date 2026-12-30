@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "patient_id": "local_user",
+  "updated_at": "2026-12-30T12:00:00Z",
+  "baseline": {
+    "resting_hr_bpm": 70,
+    "resting_rr_rpm": 14,
+    "mains_frequency_hz": 50,
+    "known_conditions": [],
+    "medications": [],
+    "allergies": []
+  },
+  "active_context": {
+    "current_symptoms": [],
+    "recent_triggers": [],
+    "sleep_hours_avg": 7.0,
+    "hydration_liters_today": 2.0,
+    "notes": "Baseline reference profile."
+  },
+  "sessions": []
+}

@@ -1,0 +1,17 @@
+name = "bioacoustic-ai-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bioacoustic_db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+ALLOWED_ORIGIN = "*"
+GEMINI_MODEL = "gemini-2.5-flash"
+
+# Set secrets via CLI:
+# wrangler secret put GEMINI_API_KEY
+# wrangler secret put JWT_SECRET
+# wrangler secret put GOOGLE_CLIENT_ID

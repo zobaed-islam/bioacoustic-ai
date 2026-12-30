@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bioacoustic.local/schemas/patient_context.schema.json",
+  "title": "BioAcoustic Patient Context Memory",
+  "description": "Structured JSON memory synced to Google Drive (BioAcoustic_Memory/patient_context.json) for baseline comparison and iterative AI screening.",
+  "type": "object",
+  "required": ["schema_version", "patient_id", "updated_at", "baseline", "active_context", "sessions"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "patient_id": { "type": "string", "minLength": 1 },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "baseline": {
+      "type": "object",
+      "required": ["resting_hr_bpm", "resting_rr_rpm"],
+      "properties": {
+        "resting_hr_bpm": { "type": "number", "minimum": 35, "maximum": 140 },
+        "resting_rr_rpm": { "type": "number", "minimum": 6, "maximum": 35 },
+        "mains_frequency_hz": { "type": "integer", "enum": [50, 60], "default": 50 },
+        "known_conditions": { "type": "array", "items": { "type": "string" } },
+        "medications": { "type": "array", "items": { "type": "string" } },
+        "allergies": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "active_context": {
+      "type": "object",
+      "properties": {
+        "current_symptoms": { "type": "array", "items": { "type": "string" } },
+        "recent_triggers": { "type": "array", "items": { "type": "string" } },
+        "sleep_hours_avg": { "type": "number", "minimum": 0, "maximum": 24 },
+        "hydration_liters_today": { "type": "number", "minimum": 0, "maximum": 15 },
+        "notes": { "type": "string" }
+      }
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["session_id", "timestamp", "mode", "quality_gate", "dsp_metrics", "outcome"],
+        "properties": {
+          "session_id": { "type": "string" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "mode": { "type": "string", "enum": ["heart", "lungs", "cough", "custom"] },
+          "audio_drive_file_id": { "type": ["string", "null"] },
+          "quality_gate": {
+            "type": "object",
+            "required": ["passed", "snr_db", "clipping_ratio", "reasons"],
+            "properties": {
+              "passed": { "type": "boolean" },
+              "snr_db": { "type": "number" },
+              "clipping_ratio": { "type": "number" },
+              "mains_hum_ratio": { "type": "number" },
+              "reasons": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "dsp_metrics": {
+            "type": "object",
+            "properties": {
+              "duration_sec": { "type": "number" },
+              "sample_rate_hz": { "type": "integer" },
+              "estimated_bpm": { "type": ["number", "null"] },
+              "beat_regularity_cv": { "type": ["number", "null"] },
+              "estimated_rr_rpm": { "type": ["number", "null"] },
+              "wheeze_band_ratio": { "type": ["number", "null"] },
+              "crackle_band_ratio": { "type": ["number", "null"] },
+              "baseline_hr_delta_bpm": { "type": ["number", "null"] }
+            }
+          },
+          "qa_history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["question", "answer"],
+              "properties": {
+                "question": { "type": "string" },
+                "answer": { "type": "string" }
+              }
+            }
+          },
+          "outcome": {
+            "type": "object",
+            "required": ["status", "confidence", "summary", "next_steps"],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "Within Baseline",
+                  "Re-record Needed",
+                  "Track & Monitor",
+                  "Seek Clinical Evaluation"
+                ]
+              },
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+              "summary": { "type": "string" },
+              "next_steps": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}
