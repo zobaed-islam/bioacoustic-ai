@@ -10,7 +10,7 @@
   "categories": ["health", "medical", "utilities"],
   "icons": [
     {
-      "src": "../assets/icons/bioacoustic_icon_suite_3x3.jpg",
+      "src": "./icon-512.jpg",
       "sizes": "512x512",
       "type": "image/jpeg",
       "purpose": "any maskable"

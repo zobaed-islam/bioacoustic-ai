@@ -9,7 +9,7 @@ database_id = "d82ad79e-a56b-4cdd-81dc-c5b1e3596c14"
 
 [vars]
 ALLOWED_ORIGIN = "*"
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 # Set secrets via CLI:
 # wrangler secret put GEMINI_API_KEY

@@ -1043,10 +1043,13 @@
                 <span id="heroModeChip" class="status-badge">Heart · 20-150 Hz</span>
                 <span id="heroSnrChip" class="status-badge">SNR --</span>
                 <span id="heroAiChip" class="status-badge">AI: Ready</span>
+                <span id="heroLongChip" class="status-badge hidden">Trend: --</span>
               </div>
+              <div id="redFlagBanner" class="hidden" style="margin-bottom:8px;padding:8px 10px;border-radius:12px;border:1px solid rgba(248,113,113,0.75);background:rgba(127,29,29,0.58);color:#fecaca;font-size:0.78rem;line-height:1.4;font-weight:600;"></div>
               <div id="heroSummary" class="result-sub">
                 Press bottom mic gently against skin in a quiet spot, tap <strong>Listen</strong>, or try <strong>Demo</strong>.
               </div>
+              <div id="heroModeDetails" class="hidden" style="margin-top:6px;font-size:0.72rem;color:var(--ink-dim);line-height:1.4;"></div>
               <div class="helper-row">
                 <label class="glass-pill top-icon-pill">
                   <span class="sq-icon sq-xs sq-slate" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/></svg></span>
@@ -1059,7 +1062,7 @@
                 </button>
                 <button id="goQaBtn" class="glass-pill top-icon-pill" type="button">
                   <span class="sq-icon sq-xs sq-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span>
-                  Quick Q&amp;A
+                  <span id="goQaLabel">Quick Q&amp;A</span>
                 </button>
               </div>
             </div>
@@ -1126,6 +1129,7 @@
               <label class="field-lbl" for="geminiModelSelect">Model</label>
               <select id="geminiModelSelect" class="glass-select">
                 <option value="gemini-2.5-flash" selected>gemini-2.5-flash (Recommended)</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast)</option>
                 <option value="gemini-2.0-flash">gemini-2.0-flash</option>
               </select>
             </div>
@@ -1151,9 +1155,9 @@
               <button id="emailLoginBtn" class="glass-pill" type="button" style="flex-shrink:0;">Email Login</button>
             </div>
             <div>
-              <label class="field-lbl" for="cfApiInput">Cloudflare Worker API URL (optional)</label>
+              <label class="field-lbl" for="cfApiInput">Cloudflare Worker API URL</label>
               <div style="display:flex;gap:6px;">
-                <input id="cfApiInput" class="glass-input" type="url" placeholder="https://bioacoustic-api.your-domain.workers.dev">
+                <input id="cfApiInput" class="glass-input" type="url" value="https://bioacoustic-ai-api.pixelpie-memory.workers.dev" placeholder="https://bioacoustic-ai-api.pixelpie-memory.workers.dev">
                 <button id="syncCloudBtn" class="glass-pill" type="button" style="flex-shrink:0;">Sync</button>
               </div>
             </div>
@@ -1327,8 +1331,11 @@
   let orbState = 'idle'; // 'idle' | 'recording' | 'analyzing'
   const CAPTURE_SEC = 15;
 
+  const DEFAULT_CF_URL = 'https://bioacoustic-ai-api.pixelpie-memory.workers.dev';
   let currentMode = 'heart';
-  let lastDsp = null, lastOutcome = null, qaHistory = [];
+  let lastDsp = null, lastOutcome = null, lastLongitudinal = null, lastInitialAi = null, qaHistory = [];
+  let hasAnalyzedRecording = false;
+  let currentFollowupQuestions = [];
 
   const MODE_PRESETS = {
     heart:  { hp: 20,  lp: 150,  gain: 24, tip: 'Press the bottom phone microphone gently against bare skin on your left chest and stay still.' },
@@ -1337,12 +1344,27 @@
     custom: { hp: 20,  lp: 6000, gain: 6,  tip: 'Hold the microphone steady near your target sound source.' }
   };
 
-  const QUICK_QA = [
-    { q: 'Activity right before check?', opts: ['Resting 5+ min', 'Just walked', 'Active / stressed'] },
-    { q: 'Any chest pain, tightness, dizziness, or shortness of breath?', opts: ['None', 'Mild tightness', 'Chest pain / severe', 'Dizzy / short of breath'] },
-    { q: 'Triggers in the last 6 hours?', opts: ['None', 'Caffeine / tea', 'Low water (<1L)', 'Nicotine / stimulant'] },
-    { q: 'Current physical symptoms?', opts: ['None', 'Congestion / cough', 'Headache / fatigue', 'Fever / chills'] }
-  ];
+  const MODE_FALLBACK_QA = {
+    heart: [
+      { id: 'activity', q: 'Activity right before check?', opts: ['Resting 5+ min', 'Just walked', 'Active / stressed'] },
+      { id: 'red_flags', q: 'Any chest pain, tightness, dizziness, or shortness of breath?', opts: ['None', 'Mild tightness', 'Chest pain / severe', 'Dizzy / short of breath'] },
+      { id: 'triggers', q: 'Triggers in the last 6 hours?', opts: ['None', 'Caffeine / tea', 'Low water (<1L)', 'Nicotine / stimulant'] }
+    ],
+    lungs: [
+      { id: 'breath', q: 'How does your breathing feel right now?', opts: ['Easy & clear', 'Slightly tight', 'Wheezing / whistling', 'Short of breath at rest'] },
+      { id: 'posture', q: 'Did you sit upright and breathe deeply during capture?', opts: ['Yes, upright & calm', 'Lying down', 'Had to cough mid-check'] },
+      { id: 'symptoms', q: 'Any fever, chest pain, or mucus?', opts: ['None', 'Mild congestion', 'Chest pain / fever'] }
+    ],
+    cough: [
+      { id: 'cough_type', q: 'How does the cough feel?', opts: ['Dry / tickly', 'Wet / phlegm', 'Barking / tight'] },
+      { id: 'duration', q: 'How long has this cough lasted?', opts: ['1-3 days', '4-14 days', 'Over 2 weeks'] },
+      { id: 'red_flags', q: 'Any shortness of breath, chest pain, or high fever?', opts: ['None', 'Mild soreness', 'Short of breath / high fever'] }
+    ],
+    custom: [
+      { id: 'target', q: 'What sound source did you record?', opts: ['Heart / pulse', 'Breathing / throat', 'Other ambient check'] },
+      { id: 'symptoms', q: 'Any discomfort or symptoms right now?', opts: ['None', 'Mild fatigue', 'Chest pain / dizzy / short of breath'] }
+    ]
+  };
 
   let patientContext = {
     schema_version: '1.0.0',
@@ -1373,6 +1395,16 @@
     return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   }
 
+  function getCfBase() {
+    const v = (el('cfApiInput')?.value || authState?.cfUrl || DEFAULT_CF_URL).trim().replace(/\/$/, '');
+    return v.startsWith('https://') ? v : DEFAULT_CF_URL;
+  }
+
+  function updateQaLockUI() {
+    const lbl = el('goQaLabel');
+    if (lbl) lbl.textContent = hasAnalyzedRecording ? 'Quick Q&A' : 'Quick Q&A (Locked)';
+  }
+
   let aiConfig = { key: '', model: 'gemini-2.5-flash' };
   let aiChatLog = [];
 
@@ -1384,18 +1416,20 @@
     el('geminiKeyInput').value = aiConfig.key || '';
     el('geminiModelSelect').value = aiConfig.model || 'gemini-2.5-flash';
     updateAiBadges();
+    updateQaLockUI();
   }
 
   function updateAiBadges() {
-    const live = Boolean((aiConfig.key || '').trim());
+    const hasUserKey = Boolean((aiConfig.key || '').trim());
+    const hasCloud = Boolean(getCfBase());
     const p = el('aiEnginePill'), c = el('aiCfgStatus');
     if (p) {
-      p.textContent = live ? 'Gemini AI' : 'Local Rules';
-      p.className = live ? 'status-badge ok' : 'status-badge';
+      p.textContent = hasUserKey ? 'Gemini AI (Key)' : (hasCloud ? 'Gemini AI (Cloud)' : 'Local Rules');
+      p.className = (hasUserKey || hasCloud) ? 'status-badge ok' : 'status-badge';
     }
     if (c) {
-      c.textContent = live ? 'Live Gemini' : 'Offline Rules';
-      c.className = live ? 'status-badge ok' : 'status-badge';
+      c.textContent = hasUserKey ? 'Your Gemini Key' : (hasCloud ? 'Cloud Gemini Active' : 'Offline Rules');
+      c.className = (hasUserKey || hasCloud) ? 'status-badge ok' : 'status-badge';
     }
   }
 
@@ -1438,12 +1472,17 @@
     document.querySelectorAll('.dock-btn').forEach(b => b.classList.toggle('active', b.dataset.view === viewName));
     const plateMap = { listen: 0, qa: 2, history: 2 };
     setActivePlate(plateMap[viewName] ?? 0);
-    if (viewName === 'qa' && !el('qaContainer').children.length) renderQuickQaForm();
+    if (viewName === 'qa') renderQuickQaForm();
     if (viewName === 'history') renderSessions();
     el('view-listen').parentElement.scrollTop = 0;
   }
   document.querySelectorAll('.dock-btn').forEach(btn => btn.addEventListener('click', () => { vibrate(12); switchView(btn.dataset.view); }));
-  el('goQaBtn').addEventListener('click', () => { switchView('qa'); renderQuickQaForm(); });
+  el('goQaBtn').addEventListener('click', () => {
+    if (!hasAnalyzedRecording || !lastDsp) {
+      showToast('Record a 15s sound (or run Demo / Upload) first to unlock tailored follow-up questions.', 'warn');
+    }
+    switchView('qa');
+  });
 
 
 
@@ -1591,6 +1630,8 @@
       return;
     }
     try {
+      initAudio();
+      if (typeof pauseLiveMicForRecording === 'function') pauseLiveMicForRecording();
       stopPlayback();
       recChunks = []; recMediaChunks = []; recPeakLive = 0;
 
@@ -1642,7 +1683,7 @@
       isRecording = true; orbState = 'recording'; vibrate(30); recStartMs = Date.now();
       el('recordBtn').className = 'orb-btn recording';
       el('orbMainLbl').textContent = 'Stop';
-      el('voiceCaption').textContent = `Recording ${currentMode}... hold steady against chest in a quiet spot.`;
+      el('voiceCaption').textContent = `Recording ${currentMode}... hold steady in a quiet spot.`;
       const ring = el('recProgressRing'), circ = 527.8;
 
       recTimerId = setInterval(() => {
@@ -1655,6 +1696,7 @@
         if (sec >= CAPTURE_SEC) stopCapture(true);
       }, 100);
     } catch (err) {
+      if (typeof resumeLiveMicAfterRecording === 'function') resumeLiveMicAfterRecording(null);
       showToast(`Mic error: ${err.message}. Check permission or tap Demo Signal.`, 'warn');
     }
   }
@@ -1709,6 +1751,7 @@
       el('recordBtn').className = 'orb-btn';
       el('orbMainLbl').textContent = 'Listen';
       el('orbSubLbl').textContent = '15s Raw Mic';
+      if (typeof resumeLiveMicAfterRecording === 'function') resumeLiveMicAfterRecording(null);
       showToast('No audio captured. Hold steady for 8-15 seconds or check mic permission.', 'warn');
       return;
     }
@@ -1722,19 +1765,59 @@
     else startCapture();
   });
 
-  el('demoBtn').addEventListener('click', () => {
-    vibrate(15); stopPlayback(); initAudio();
+  function generateDemoBuffer(mode) {
+    initAudio();
     const sr = audioCtx.sampleRate, len = Math.floor(sr * 15);
     const d = new Float32Array(len), bp = 60 / 74, brp = 60 / 14;
-    for (let i = 0; i < len; i++) {
-      const t = i / sr, ph = t % bp;
-      const s1 = Math.exp(-Math.pow((ph - 0.05) / 0.028, 2)) * Math.sin(2 * Math.PI * 55 * t) * 0.22;
-      const s2 = Math.exp(-Math.pow((ph - 0.32) / 0.022, 2)) * Math.sin(2 * Math.PI * 82 * t) * 0.14;
-      const br = Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (t / brp)), 3) * 0.018 * Math.sin(2 * Math.PI * 620 * t);
-      d[i] = s1 + s2 + br + (Math.random() * 2 - 1) * 0.004;
+    if (mode === 'lungs') {
+      for (let i = 0; i < len; i++) {
+        const t = i / sr, ph = (t % brp) / brp;
+        const inh = ph < 0.42 ? Math.sin(Math.PI * ph / 0.42) : 0;
+        const exh = (ph >= 0.45 && ph < 0.92) ? 0.72 * Math.sin(Math.PI * (ph - 0.45) / 0.47) : 0;
+        const env = inh + exh;
+        const breathTone = (Math.sin(2 * Math.PI * 340 * t) * 0.4 + Math.sin(2 * Math.PI * 520 * t) * 0.3 + (Math.random() * 2 - 1) * 0.6);
+        const subtleHeart = Math.exp(-Math.pow((t % bp - 0.05) / 0.03, 2)) * Math.sin(2 * Math.PI * 55 * t) * 0.035;
+        d[i] = env * 0.14 * breathTone + subtleHeart + (Math.random() * 2 - 1) * 0.004;
+      }
+    } else if (mode === 'cough') {
+      const bursts = [2.2, 6.4, 11.1];
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        let v = (Math.random() * 2 - 1) * 0.004;
+        for (const bt of bursts) {
+          const dt = t - bt;
+          if (dt >= 0 && dt < 0.42) {
+            const env = Math.exp(-dt * 8.5) * Math.sin(Math.PI * dt / 0.42);
+            v += env * 0.38 * (0.55 * Math.sin(2 * Math.PI * 640 * t) + 0.35 * Math.sin(2 * Math.PI * 1450 * t) + (Math.random() * 2 - 1) * 0.55);
+          }
+        }
+        d[i] = v;
+      }
+    } else if (mode === 'custom') {
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const harmonic = 0.15 * Math.sin(2 * Math.PI * 220 * t) + 0.09 * Math.sin(2 * Math.PI * 440 * t) + 0.05 * Math.sin(2 * Math.PI * 880 * t);
+        const pulse = (Math.abs((t % 4.2) - 0.5) < 0.015) ? 0.22 * Math.sin(2 * Math.PI * 1200 * t) : 0;
+        d[i] = harmonic + pulse + (Math.random() * 2 - 1) * 0.005;
+      }
+    } else {
+      for (let i = 0; i < len; i++) {
+        const t = i / sr, ph = t % bp;
+        const s1 = Math.exp(-Math.pow((ph - 0.05) / 0.028, 2)) * Math.sin(2 * Math.PI * 55 * t) * 0.22;
+        const s2 = Math.exp(-Math.pow((ph - 0.32) / 0.022, 2)) * Math.sin(2 * Math.PI * 82 * t) * 0.14;
+        const br = Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (t / brp)), 3) * 0.018 * Math.sin(2 * Math.PI * 620 * t);
+        d[i] = s1 + s2 + br + (Math.random() * 2 - 1) * 0.004;
+      }
     }
-    const buf = audioCtx.createBuffer(1, len, sr); buf.copyToChannel(d, 0);
-    loadBuffer(buf); runAnalysis();
+    const buf = audioCtx.createBuffer(1, len, sr);
+    buf.copyToChannel(d, 0);
+    return buf;
+  }
+
+  el('demoBtn').addEventListener('click', () => {
+    vibrate(15); stopPlayback();
+    loadBuffer(generateDemoBuffer(currentMode));
+    runAnalysis();
   });
 
   el('audioInput').addEventListener('change', async e => {
@@ -1872,43 +1955,210 @@
     return btoa(bin);
   }
 
-  async function runAiAudioAnalysis(dsp, buf) {
-    const userKey = (aiConfig.key || '').trim();
-    const cfBase = (el('cfApiInput')?.value || authState.cfUrl || '').trim().replace(/\/$/, '');
-    if (!userKey && !cfBase.startsWith('https://')) return null;
+  function computeSpectralFeatures(arr, sr) {
+    const N = 1024, half = N >> 1;
+    const hop = Math.max(256, Math.floor(arr.length / 24));
+    const avgMag = new Float32Array(half);
+    const re = new Float32Array(N), im = new Float32Array(N);
+    let frames = 0;
+    for (let st = 0; st + N <= arr.length && frames < 48; st += hop) {
+      for (let i = 0; i < N; i++) {
+        const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (N - 1)));
+        re[i] = arr[st + i] * w;
+        im[i] = 0;
+      }
+      fft(re, im);
+      for (let b = 1; b < half; b++) avgMag[b] += (re[b] * re[b] + im[b] * im[b]);
+      frames++;
+    }
+    if (frames > 0) for (let b = 1; b < half; b++) avgMag[b] /= frames;
 
-    const wavB64 = encodeCompactWavBase64(buf, 16);
-    const model = aiConfig.model || 'gemini-2.5-flash';
-    const promptText = `You are a calm, non-diagnostic acoustic bio-signal screening AI. Listen carefully to the attached ${dsp.mode}-mode audio recording AND review the deterministic DSP metrics: ${JSON.stringify(dsp)}. Patient baseline HR: ${patientContext.baseline.resting_hr_bpm} bpm. Describe in 1-2 plain-English sentences (easy for ages 10 to 90+) what you hear (clarity, rhythm steadiness, breathing/noise character) and return STRICT JSON: {"status":"Within Baseline"|"Re-record Needed"|"Track & Monitor"|"Seek Clinical Evaluation","confidence":0.0-1.0,"summary":"plain-English audio + DSP summary","heard_features":"short phrase describing acoustic quality","next_steps":["step 1","step 2"]}. Never diagnose diseases.`;
+    const df = sr / N;
+    const bandEnergy = (lo, hi) => {
+      let sum = 0;
+      const b0 = Math.max(1, Math.floor(lo / df));
+      const b1 = Math.min(half - 1, Math.ceil(hi / df));
+      for (let b = b0; b <= b1; b++) sum += avgMag[b];
+      return sum;
+    };
 
-    // Tier 1: User's own Gemini API key directly
-    if (userKey) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(userKey)}`;
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: promptText }, { inlineData: { mimeType: 'audio/wav', data: wavB64 } }] }],
-          generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
-        })
-      });
-      if (!resp.ok) throw new Error(`Gemini Audio HTTP ${resp.status}`);
-      const data = await resp.json();
-      const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
-      return { engine: 'Gemini Audio (Your Key)', parsed };
+    const totE = bandEnergy(20, Math.min(6000, sr / 2 - 50)) + 1e-15;
+    const heartE = bandEnergy(20, 150);
+    const murmurE = bandEnergy(150, 600);
+    const wheezeE = bandEnergy(400, 1600);
+    const wetCoughE = bandEnergy(300, 1000);
+    const dryCoughE = bandEnergy(1500, 4500);
+    const lowE = bandEnergy(20, 300);
+    const midE = bandEnergy(300, 1500);
+    const highE = bandEnergy(1500, Math.min(6000, sr / 2 - 50));
+
+    // Spectral centroid (20 - 6000 Hz)
+    let num = 0, den = 0;
+    const maxBin = Math.min(half - 1, Math.floor(6000 / df));
+    for (let b = 1; b <= maxBin; b++) {
+      num += (b * df) * avgMag[b];
+      den += avgMag[b];
+    }
+    const centroidHz = Math.round((num / Math.max(den, 1e-15)) * 10) / 10;
+
+    // Wheeze tonal peak (400-1600 Hz)
+    const wb0 = Math.max(1, Math.floor(400 / df));
+    const wb1 = Math.min(half - 1, Math.ceil(1600 / df));
+    let wPeakVal = 0, wPeakBin = wb0, wSum = 0;
+    for (let b = wb0; b <= wb1; b++) {
+      wSum += avgMag[b];
+      if (avgMag[b] > wPeakVal) { wPeakVal = avgMag[b]; wPeakBin = b; }
+    }
+    const wAvg = wSum / Math.max(1, wb1 - wb0 + 1);
+    const wheezeTonalProminence = Math.round((wPeakVal / Math.max(wAvg, 1e-15)) * 100) / 100;
+    const wheezeTonalPeakHz = Math.round(wPeakBin * df);
+
+    // Top 3 dominant frequency peaks across 20-6000 Hz
+    const bins = [];
+    for (let b = 2; b < maxBin - 1; b++) {
+      if (avgMag[b] > avgMag[b - 1] && avgMag[b] >= avgMag[b + 1]) {
+        bins.push({ hz: Math.round(b * df), p: avgMag[b] });
+      }
+    }
+    bins.sort((a, b) => b.p - a.p);
+    const dominantPeaksHz = bins.slice(0, 3).map(x => x.hz);
+
+    return {
+      spectral_centroid_hz: centroidHz,
+      murmur_band_ratio: Math.round((murmurE / Math.max(heartE, 1e-15)) * 1000) / 1000,
+      wheeze_band_ratio: Math.round((wheezeE / totE) * 1000) / 1000,
+      wheeze_tonal_peak_hz: wheezeTonalPeakHz,
+      wheeze_tonal_prominence: wheezeTonalProminence,
+      wet_dry_ratio: Math.round((wetCoughE / Math.max(dryCoughE, 1e-15)) * 100) / 100,
+      dominant_peaks_hz: dominantPeaksHz,
+      band_energies_pct: {
+        low_20_300: Math.round((lowE / totE) * 1000) / 10,
+        mid_300_1500: Math.round((midE / totE) * 1000) / 10,
+        high_1500_6000: Math.round((highE / totE) * 1000) / 10,
+      }
+    };
+  }
+
+  function computeLongitudinalComparison(dsp, sessions, baseline) {
+    const now = Date.now();
+    const d7 = 7 * 86400000, d30 = 30 * 86400000;
+    const sameMode = (sessions || []).filter(s => (s.mode || s.dsp_metrics?.mode || 'heart') === dsp.mode);
+    const inWin = (ms) => sameMode.filter(s => {
+      const t = Date.parse(s.timestamp || '');
+      return Number.isFinite(t) && (now - t) <= ms;
+    });
+    const w7 = inWin(d7), w30 = inWin(d30);
+    const avgOf = (arr, fn) => {
+      const vals = arr.map(fn).filter(v => typeof v === 'number' && Number.isFinite(v));
+      return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
+    };
+
+    const avgBpm7d = avgOf(w7, s => s.dsp_metrics?.estimated_bpm);
+    const avgBpm30d = avgOf(w30, s => s.dsp_metrics?.estimated_bpm);
+    const avgCv7d = avgOf(w7, s => s.dsp_metrics?.beat_regularity_cv);
+    const avgRr7d = avgOf(w7, s => s.dsp_metrics?.estimated_rr_rpm);
+    const avgWheeze7d = avgOf(w7, s => s.dsp_metrics?.mode_features?.wheeze_band_ratio);
+    const avgCough7d = avgOf(w7, s => s.dsp_metrics?.mode_features?.cough_burst_count);
+
+    const driftFlags = [];
+    if (dsp.mode === 'heart' && dsp.estimated_bpm !== null) {
+      if (avgBpm7d !== null && Math.abs(dsp.estimated_bpm - avgBpm7d) >= 10) {
+        driftFlags.push(`Heart rate shifted ${dsp.estimated_bpm - avgBpm7d >= 0 ? '+' : ''}${(dsp.estimated_bpm - avgBpm7d).toFixed(1)} bpm vs 7-day average (${avgBpm7d} bpm).`);
+      }
+      if (avgCv7d !== null && dsp.beat_regularity_cv !== null && dsp.beat_regularity_cv > avgCv7d + 0.06 && dsp.beat_regularity_cv > 0.14) {
+        driftFlags.push(`Beat irregularity increased vs your 7-day average (CV ${dsp.beat_regularity_cv} vs ${avgCv7d}).`);
+      }
+    }
+    if (dsp.mode === 'lungs') {
+      if (avgRr7d !== null && dsp.estimated_rr_rpm !== null && Math.abs(dsp.estimated_rr_rpm - avgRr7d) >= 4) {
+        driftFlags.push(`Breathing rate shifted vs 7-day average (${dsp.estimated_rr_rpm} vs ${avgRr7d} rpm).`);
+      }
+      const wRatio = dsp.mode_features?.wheeze_band_ratio || 0;
+      if (wRatio > 0.28 && w7.filter(s => (s.dsp_metrics?.mode_features?.wheeze_band_ratio || 0) > 0.25).length >= 1) {
+        driftFlags.push('Repeated elevated wheeze-band energy across multiple lung checks.');
+      }
+    }
+    if (dsp.mode === 'cough') {
+      const bursts = dsp.mode_features?.cough_burst_count || 0;
+      if (bursts >= 2 && w7.filter(s => (s.dsp_metrics?.mode_features?.cough_burst_count || 0) >= 2).length >= 1) {
+        driftFlags.push('Persistent cough bursts seen across repeat checks.');
+      }
     }
 
-    // Tier 2: Owner's main fallback key securely hosted on Cloudflare Worker
+    const summary = sameMode.length === 0
+      ? `First ${dsp.mode} check saved as your starting personal reference.`
+      : (driftFlags.length ? driftFlags.join(' ') : `Consistent with your ${w7.length || sameMode.length} prior ${dsp.mode} check(s).`);
+
+    return {
+      mode: dsp.mode,
+      prior_same_mode_count: sameMode.length,
+      count_7d: w7.length,
+      count_30d: w30.length,
+      avg_bpm_7d: avgBpm7d,
+      avg_bpm_30d: avgBpm30d,
+      avg_cv_7d: avgCv7d,
+      avg_rr_7d: avgRr7d,
+      avg_wheeze_7d: avgWheeze7d,
+      avg_cough_7d: avgCough7d,
+      drift_flags: driftFlags,
+      longitudinal_summary: summary,
+    };
+  }
+
+  function buildFallbackQuestions(dsp) {
+    const base = MODE_FALLBACK_QA[dsp?.mode] || MODE_FALLBACK_QA.heart;
+    return base.map((item, idx) => ({ id: item.id || `q${idx + 1}`, question: item.q, options: item.opts }));
+  }
+
+  function showRedFlagBanner(reasonText) {
+    const b = el('redFlagBanner');
+    if (!b) return;
+    if (reasonText) {
+      b.textContent = `Seek Clinical Evaluation: ${reasonText} BioAcoustic AI is a non-diagnostic screening tool—please contact a doctor or urgent care if symptoms are present.`;
+      b.classList.remove('hidden');
+    } else {
+      b.textContent = '';
+      b.classList.add('hidden');
+    }
+  }
+
+  async function runAiAudioAnalysis(dsp, longitudinal, buf) {
+    const userKey = (aiConfig.key || '').trim();
+    const cfBase = getCfBase();
+    const wavB64 = encodeCompactWavBase64(buf, 16);
+
+    if (userKey) {
+      const modelsToTry = [aiConfig.model || 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+      const promptText = `You are a calm, non-diagnostic acoustic bio-signal screening AI. Inspect BOTH the attached ${dsp.mode}-mode audio recording AND Stage 1-3 DSP + longitudinal baseline diff: ${JSON.stringify({ dsp, longitudinal, baseline: patientContext.baseline })}. Return STRICT JSON: {"status":"Within Baseline"|"Re-record Needed"|"Track & Monitor"|"Seek Clinical Evaluation","confidence":0.0-1.0,"summary":"1-2 plain-English sentences for ages 10 to 90+","heard_features":"short acoustic quality phrase","red_flag_alert":false,"red_flag_reason":"","next_steps":["step 1","step 2"],"followup_questions":[{"id":"q1","question":"...","options":["...","..."]}]}. Never diagnose diseases.`;
+      for (const m of modelsToTry) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(userKey)}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: promptText }, { inlineData: { mimeType: 'audio/wav', data: wavB64 } }] }],
+            generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+          })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+          return { engine: `Gemini Audio (${m})`, parsed };
+        }
+        if (resp.status !== 404 && resp.status !== 503) throw new Error(`Gemini Audio HTTP ${resp.status}`);
+      }
+    }
+
     const headers = { 'Content-Type': 'application/json' };
     if (authState.token) headers['Authorization'] = `Bearer ${authState.token}`;
     const resp = await fetch(`${cfBase}/api/ai/analyze-audio`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ dsp, audio_base64: wavB64, mime_type: 'audio/wav', baseline: patientContext.baseline })
+      body: JSON.stringify({ dsp, longitudinal, audio_base64: wavB64, mime_type: 'audio/wav', baseline: patientContext.baseline })
     });
     if (!resp.ok) throw new Error(`Cloud AI HTTP ${resp.status}`);
     const data = await resp.json();
-    return { engine: 'Gemini Audio (Main Key)', parsed: data };
+    return { engine: `Gemini Audio (${data.model_used || 'Cloud'})`, parsed: data };
   }
 
   function autocorrBpm(env, envFs = 50) {
@@ -1934,20 +2184,26 @@
   async function runAnalysis() {
     if (!audioBuffer) return;
     saveContext();
+    hasAnalyzedRecording = false;
+    updateQaLockUI();
+    showRedFlagBanner('');
     orbState = 'analyzing';
     el('recordBtn').className = 'orb-btn analyzing';
     el('orbMainLbl').textContent = 'Deep Scan';
-    el('orbSubLbl').textContent = '1/4 Recovering...';
+    el('orbSubLbl').textContent = '1/5 Conditioning...';
 
     const hp = parseFloat(el('hpSlider').value), lp = parseFloat(el('lpSlider').value), nh = parseInt(el('notchSelect').value, 10);
     if (el('heroModeChip')) el('heroModeChip').textContent = `${currentMode.toUpperCase()} · ${hp}-${lp} Hz`;
-    if (el('heroAiChip')) el('heroAiChip').textContent = 'Effort Mode: 1/4';
+    if (el('heroAiChip')) el('heroAiChip').textContent = 'Stage 1/5: Conditioning';
+    if (el('heroLongChip')) el('heroLongChip').classList.add('hidden');
+    if (el('heroModeDetails')) el('heroModeDetails').classList.add('hidden');
     el('heroMetric').textContent = 'Analyzing...';
-    el('heroBadge').textContent = 'Effort Mode';
+    el('heroBadge').textContent = 'Stage 1/5';
     el('heroBadge').className = 'status-badge warn';
-    el('heroSummary').textContent = 'Stage 1/4: Removing DC offset and auto-boosting faint bio-signals...';
-    await new Promise(r => setTimeout(r, 120));
+    el('heroSummary').textContent = 'Stage 1/5: Removing DC offset, applying notch filter, and boosting quiet signals...';
+    await new Promise(r => setTimeout(r, 80));
 
+    // STAGE 1: Signal Conditioning
     const sr = audioBuffer.sampleRate;
     const rawIn = getMono(audioBuffer);
     const dur = rawIn.length / sr;
@@ -1973,8 +2229,9 @@
       el('heroBadge').textContent = '0% Signal';
       el('heroBadge').className = 'status-badge danger';
       if (el('heroAiChip')) el('heroAiChip').textContent = 'No Audio Data';
-      el('heroSummary').textContent = 'Pure digital silence detected (0.000 peak). Some in-app previews block live mic audio; open in Chrome for live recording, or use Upload / Demo Signal.';
-      setStatusCaption('Mic sent pure silence. Open in Chrome for live mic, or use Upload / Demo Signal.');
+      el('heroSummary').textContent = 'Pure digital silence detected (< 0.0001 peak). Open in Chrome for live mic, or use Upload / Demo Signal.';
+      setStatusCaption('Mic sent pure silence. Use Upload / Demo Signal or check mic.');
+      if (typeof resumeLiveMicAfterRecording === 'function') resumeLiveMicAfterRecording(null);
       return;
     }
 
@@ -1985,10 +2242,11 @@
     for (let i = 0; i < clean.length; i++) normCh[i] = Math.max(-1, Math.min(1, clean[i] * boostFactor));
     normBuf.copyToChannel(normCh, 0);
 
-    el('orbSubLbl').textContent = '2/4 Filtering...';
-    if (el('heroAiChip')) el('heroAiChip').textContent = 'Effort Mode: 2/4';
-    el('heroSummary').textContent = `Stage 2/4: Applied +${boostDb} dB adaptive recovery; scanning Heart, Lungs, and Cough bands...`;
-    await new Promise(r => setTimeout(r, 120));
+    // STAGE 2: Mode-Specific Acoustic Feature Extraction
+    el('orbSubLbl').textContent = '2/5 Features...';
+    if (el('heroAiChip')) el('heroAiChip').textContent = 'Stage 2/5: Features';
+    el('heroSummary').textContent = `Stage 2/5: Boosted +${boostDb} dB; extracting ${currentMode} acoustic features...`;
+    await new Promise(r => setTimeout(r, 80));
 
     const { filt } = await offlineBand(normBuf, hp, lp, nh);
     const fLen = Math.max(1, Math.floor(sr * 0.25)), nF = Math.floor(filt.length / fLen), fR = [];
@@ -1998,17 +2256,16 @@
       ? 20 * Math.log10((fR[Math.floor(fR.length * 0.85)] || 1e-12) / Math.max(fR[Math.floor(fR.length * 0.20)] || 1e-12, 1e-12))
       : 0;
 
-    el('orbSubLbl').textContent = '3/4 Heart & Breath...';
-    if (el('heroAiChip')) el('heroAiChip').textContent = 'Effort Mode: 3/4';
-    await new Promise(r => setTimeout(r, 120));
+    const specFeat = computeSpectralFeatures(filt, sr);
 
+    // Heart envelope (20-150 Hz)
     const hBand = await offlineBand(normBuf, 20, 150, nh);
     const hStep = Math.max(1, Math.floor(sr / 50)), hEnv = [];
     for (let i = 0; i < hBand.filt.length; i += hStep) { let s = 0, c = 0; for (let j = 0; j < hStep * 3 && i + j < hBand.filt.length; j++) { s += Math.abs(hBand.filt[i + j]); c++; } hEnv.push(s / Math.max(1, c)); }
     const hM = hEnv.reduce((a, b) => a + b, 0) / Math.max(1, hEnv.length);
     const hS = Math.sqrt(hEnv.reduce((a, b) => a + (b - hM) ** 2, 0) / Math.max(1, hEnv.length));
     const hP = peaks(hEnv, 22, hM + hS * 0.7);
-    let estBpm = null, beatCv = null, method = 'peak-interval';
+    let estBpm = null, beatCv = null, hrvRmssdMs = null, s1s2Cadence = null, method = 'peak-interval';
     if (hP.length >= 4) {
       const rrRaw = [];
       for (let i = 1; i < hP.length; i++) { const dt = (hP[i] - hP[i - 1]) / 50; if (dt >= 0.42 && dt <= 1.55) rrRaw.push(dt); }
@@ -2020,22 +2277,82 @@
           const sd = Math.sqrt(rr.reduce((a, b) => a + (b - m) ** 2, 0) / rr.length);
           estBpm = Math.round((60 / m) * 10) / 10;
           beatCv = Math.round((sd / m) * 1000) / 1000;
+          let sqDiff = 0;
+          for (let i = 1; i < rr.length; i++) sqDiff += Math.pow((rr[i] - rr[i - 1]) * 1000, 2);
+          hrvRmssdMs = rr.length >= 2 ? Math.round(Math.sqrt(sqDiff / (rr.length - 1)) * 10) / 10 : null;
+          s1s2Cadence = Math.round(Math.max(0, Math.min(1, 1 - beatCv * 2.5)) * 100) / 100;
         }
       }
     }
     const ac = autocorrBpm(hEnv, 50);
     if (estBpm === null && ac) { estBpm = ac.bpm; method = `autocorr (r=${ac.strength})`; }
 
-    const bBand = await offlineBand(normBuf, 300, Math.min(4000, sr / 2 - 100), nh);
-    const bStep = Math.max(1, Math.floor(sr / 10)), bEnv = [];
-    for (let i = 0; i < bBand.filt.length; i += bStep) { let s = 0, c = 0; for (let j = 0; j < bStep * 4 && i + j < bBand.filt.length; j++) { s += Math.abs(bBand.filt[i + j]); c++; } bEnv.push(s / Math.max(1, c)); }
-    const bM = bEnv.reduce((a, b) => a + b, 0) / Math.max(1, bEnv.length);
-    const bS = Math.sqrt(bEnv.reduce((a, b) => a + (b - bM) ** 2, 0) / Math.max(1, bEnv.length));
-    const bP = peaks(bEnv, 20, bM + bS * 0.5);
-    let estRr = null;
-    if (bP.length >= 2) {
-      const ivs = []; for (let i = 1; i < bP.length; i++) { const dt = (bP[i] - bP[i - 1]) / 10; if (dt >= 2 && dt <= 9) ivs.push(dt); }
+    // Lungs / Breath envelope (100-2000 Hz)
+    const lBand = await offlineBand(normBuf, 100, Math.min(2000, sr / 2 - 100), nh);
+    const lStep = Math.max(1, Math.floor(sr / 10)), lEnv = [];
+    for (let i = 0; i < lBand.filt.length; i += lStep) { let s = 0, c = 0; for (let j = 0; j < lStep * 14 && i + j < lBand.filt.length; j++) { s += Math.abs(lBand.filt[i + j]); c++; } lEnv.push(s / Math.max(1, c)); }
+    const lM = lEnv.reduce((a, b) => a + b, 0) / Math.max(1, lEnv.length);
+    const lS = Math.sqrt(lEnv.reduce((a, b) => a + (b - lM) ** 2, 0) / Math.max(1, lEnv.length));
+    const lP = peaks(lEnv, 28, lM + lS * 0.35);
+    let estRr = null, inhaleExhaleRatio = null;
+    if (lP.length >= 2) {
+      const ivs = [];
+      for (let i = 1; i < lP.length; i++) { const dt = (lP[i] - lP[i - 1]) / 10; if (dt >= 1.8 && dt <= 9.5) ivs.push(dt); }
       if (ivs.length) estRr = Math.round((60 / (ivs.reduce((a, b) => a + b, 0) / ivs.length)) * 10) / 10;
+      const aboveM = lEnv.filter(v => v > lM + lS * 0.35).length;
+      const belowM = Math.max(1, lEnv.length - aboveM);
+      inhaleExhaleRatio = Math.round((aboveM / belowM) * 100) / 100;
+    }
+
+    // Crackle transient density (> 700 Hz short bursts)
+    const crBand = await offlineBand(normBuf, 700, Math.min(2500, sr / 2 - 100), nh);
+    const crStep = Math.max(1, Math.floor(sr / 100)), crEnv = [];
+    for (let i = 0; i < crBand.filt.length; i += crStep) {
+      let pk = 0;
+      for (let j = 0; j < crStep && i + j < crBand.filt.length; j++) { const a = Math.abs(crBand.filt[i + j]); if (a > pk) pk = a; }
+      crEnv.push(pk);
+    }
+    const crM = crEnv.reduce((a, b) => a + b, 0) / Math.max(1, crEnv.length);
+    const crS = Math.sqrt(crEnv.reduce((a, b) => a + (b - crM) ** 2, 0) / Math.max(1, crEnv.length));
+    const crP = peaks(crEnv, 4, crM + crS * 2.8);
+    const crackleBurstsPerSec = Math.round((crP.length / Math.max(1, dur)) * 100) / 100;
+
+    // Cough burst detection (300-4500 Hz)
+    const cBand = await offlineBand(normBuf, 300, Math.min(4500, sr / 2 - 100), nh);
+    const cStep = Math.max(1, Math.floor(sr / 20)), cEnv = [];
+    for (let i = 0; i < cBand.filt.length; i += cStep) {
+      let s = 0, c = 0;
+      for (let j = 0; j < cStep * 2 && i + j < cBand.filt.length; j++) { s += cBand.filt[i + j] * cBand.filt[i + j]; c++; }
+      cEnv.push(Math.sqrt(s / Math.max(1, c)));
+    }
+    const cM = cEnv.reduce((a, b) => a + b, 0) / Math.max(1, cEnv.length);
+    const cS = Math.sqrt(cEnv.reduce((a, b) => a + (b - cM) ** 2, 0) / Math.max(1, cEnv.length));
+    const coughPeaks = peaks(cEnv, 14, Math.max(0.03, cM + cS * 1.6));
+    let coughPauseSec = null;
+    if (coughPeaks.length >= 2) {
+      const gaps = [];
+      for (let i = 1; i < coughPeaks.length; i++) gaps.push((coughPeaks[i] - coughPeaks[i - 1]) / 20);
+      coughPauseSec = Math.round((gaps.reduce((a, b) => a + b, 0) / gaps.length) * 100) / 100;
+    }
+
+    // Custom / General HNR + impulse count
+    const hnrDb = ac ? Math.round((10 * Math.log10(Math.max(0.01, ac.strength) / Math.max(0.01, 1 - ac.strength))) * 10) / 10 : null;
+    const impulseSpikes = peaks(cEnv, 4, Math.max(0.04, cM + cS * 2.5)).length;
+
+    let modeFeatures = {};
+    let modeDetailText = '';
+    if (currentMode === 'heart') {
+      modeFeatures = { hrv_rmssd_ms: hrvRmssdMs, s1_s2_cadence_stability: s1s2Cadence, murmur_band_ratio: specFeat.murmur_band_ratio };
+      modeDetailText = `Heart details · HRV proxy ${hrvRmssdMs ?? '--'} ms · S1/S2 stability ${s1s2Cadence ?? '--'} · Murmur-band ${specFeat.murmur_band_ratio}`;
+    } else if (currentMode === 'lungs') {
+      modeFeatures = { breathing_rpm: estRr, inhale_exhale_ratio: inhaleExhaleRatio, wheeze_band_ratio: specFeat.wheeze_band_ratio, wheeze_tonal_peak_hz: specFeat.wheeze_tonal_peak_hz, wheeze_tonal_prominence: specFeat.wheeze_tonal_prominence, crackle_bursts_per_sec: crackleBurstsPerSec };
+      modeDetailText = `Lungs details · Breath ${estRr ?? '--'} rpm · In/Ex ${inhaleExhaleRatio ?? '--'} · Wheeze ratio ${specFeat.wheeze_band_ratio} (${specFeat.wheeze_tonal_peak_hz} Hz) · Crackle ${crackleBurstsPerSec}/s`;
+    } else if (currentMode === 'cough') {
+      modeFeatures = { cough_burst_count: coughPeaks.length, spectral_centroid_hz: specFeat.spectral_centroid_hz, wet_dry_ratio: specFeat.wet_dry_ratio, cough_pause_sec: coughPauseSec };
+      modeDetailText = `Cough details · Bursts ${coughPeaks.length} · Centroid ${specFeat.spectral_centroid_hz} Hz · Wet/Dry ${specFeat.wet_dry_ratio} · Pause ${coughPauseSec ?? '--'}s`;
+    } else {
+      modeFeatures = { dominant_peaks_hz: specFeat.dominant_peaks_hz, impulse_spikes: impulseSpikes, hnr_db: hnrDb, band_energies_pct: specFeat.band_energies_pct };
+      modeDetailText = `Custom details · Peaks ${(specFeat.dominant_peaks_hz || []).join(', ') || '--'} Hz · HNR ${hnrDb ?? '--'} dB · Impulses ${impulseSpikes}`;
     }
 
     const baseHr = patientContext.baseline.resting_hr_bpm || 70;
@@ -2046,14 +2363,22 @@
       mode: currentMode,
       duration_sec: Math.round(dur * 10) / 10,
       sample_rate_hz: sr,
+      notch_hz: nh,
       adaptive_boost_db: boostDb,
       bpm_method: method,
       quality_gate: { passed: true, low_confidence: lowConfidence, snr_db: Math.round(snrDb * 10) / 10, clipping_ratio: clipR },
       estimated_bpm: estBpm,
       beat_regularity_cv: beatCv,
       estimated_rr_rpm: estRr,
-      baseline_hr_delta_bpm: delta
+      baseline_hr_delta_bpm: delta,
+      mode_features: modeFeatures
     };
+
+    // STAGE 3: Longitudinal Repeat-Check Comparison
+    el('orbSubLbl').textContent = '3/5 Baseline Diff...';
+    if (el('heroAiChip')) el('heroAiChip').textContent = 'Stage 3/5: History Diff';
+    await new Promise(r => setTimeout(r, 80));
+    lastLongitudinal = computeLongitudinalComparison(lastDsp, patientContext.sessions, patientContext.baseline);
 
     el('mSnr').textContent = `${snrDb.toFixed(1)} dB`;
     el('mBpm').textContent = estBpm !== null ? `${estBpm}` : '--';
@@ -2062,85 +2387,228 @@
     el('mDelta').textContent = delta !== null ? `${delta >= 0 ? '+' : ''}${delta}` : '--';
     el('mClip').textContent = `${(clipR * 100).toFixed(1)}%`;
     if (el('heroSnrChip')) el('heroSnrChip').textContent = `SNR ${snrDb.toFixed(1)} dB`;
+    if (el('heroLongChip')) {
+      el('heroLongChip').textContent = lastLongitudinal.drift_flags.length ? `Drift (${lastLongitudinal.count_30d} prior)` : `Trend (${lastLongitudinal.count_30d} prior)`;
+      el('heroLongChip').className = 'status-badge ' + (lastLongitudinal.drift_flags.length ? 'warn' : 'ok');
+      el('heroLongChip').classList.remove('hidden');
+    }
+    if (el('heroModeDetails')) {
+      el('heroModeDetails').textContent = modeDetailText;
+      el('heroModeDetails').classList.remove('hidden');
+    }
     if (el('studioBackdrop').classList.contains('open')) { drawWaveform(); setTimeout(computeSpectrogram, 20); }
 
-    el('heroMetric').textContent = estBpm !== null ? `${estBpm} bpm` : (estRr !== null ? `${estRr} rpm` : 'Signal Analyzed');
-    const ambiguous = lowConfidence || (delta !== null && Math.abs(delta) >= 15) || (beatCv !== null && beatCv > 0.18);
-    if (lowConfidence) {
+    if (currentMode === 'heart') el('heroMetric').textContent = estBpm !== null ? `${estBpm} bpm` : 'Heart Analyzed';
+    else if (currentMode === 'lungs') el('heroMetric').textContent = estRr !== null ? `${estRr} rpm` : 'Lungs Analyzed';
+    else if (currentMode === 'cough') el('heroMetric').textContent = `${coughPeaks.length} coughs`;
+    else el('heroMetric').textContent = specFeat.dominant_peaks_hz?.[0] ? `${specFeat.dominant_peaks_hz[0]} Hz` : 'Signal Analyzed';
+
+    const dspRedFlag = (currentMode === 'heart' && estBpm !== null && (estBpm > 130 || estBpm < 42))
+      || (beatCv !== null && beatCv > 0.28)
+      || ((currentMode === 'heart' || currentMode === 'lungs') && estRr !== null && (estRr > 26 || estRr < 8))
+      || (lastLongitudinal.drift_flags.length >= 2);
+    const ambiguous = lowConfidence || (delta !== null && Math.abs(delta) >= 15) || (beatCv !== null && beatCv > 0.18) || lastLongitudinal.drift_flags.length > 0;
+
+    if (dspRedFlag) {
+      el('heroBadge').textContent = 'Seek Clinical Evaluation';
+      el('heroBadge').className = 'status-badge danger';
+      el('heroSummary').textContent = `Unusual acoustic pattern detected. ${lastLongitudinal.longitudinal_summary} Tap Quick Q&A to complete check-in.`;
+      showRedFlagBanner('Marked rate, rhythm, or breathing irregularity detected.');
+    } else if (lowConfidence) {
       el('heroBadge').textContent = 'Low Conf · Deep Scan';
       el('heroBadge').className = 'status-badge warn';
-      el('goQaBtn').classList.add('pill-primary-glow');
-      el('heroSummary').textContent = `Auto-boosted +${boostDb} dB (${dur.toFixed(1)}s, SNR ${snrDb.toFixed(1)} dB). ${estBpm !== null ? 'Estimated ' + estBpm + ' bpm via ' + method : 'Heartbeats faint against room noise'}${estRr !== null ? ' · Breathing ~' + estRr + ' rpm' : ''}. Tap Quick Q&A for guided check-in.`;
+      el('heroSummary').textContent = `Boosted +${boostDb} dB (SNR ${snrDb.toFixed(1)} dB). ${lastLongitudinal.longitudinal_summary} Answer Quick Q&A to finish.`;
     } else if (ambiguous) {
-      el('heroBadge').textContent = 'Quick Q&A Needed';
+      el('heroBadge').textContent = 'Track & Monitor';
       el('heroBadge').className = 'status-badge warn';
-      el('goQaBtn').classList.add('pill-primary-glow');
-      el('heroSummary').textContent = `Deep scan complete (+${boostDb} dB boost, SNR ${snrDb.toFixed(1)} dB). Variance from your ${baseHr} bpm baseline detected. Tap Quick Q&A for guided check-in.`;
+      el('heroSummary').textContent = `${lastLongitudinal.longitudinal_summary} Answer Quick Q&A below for your full screening verdict.`;
     } else {
       el('heroBadge').textContent = 'Within Baseline';
       el('heroBadge').className = 'status-badge ok';
-      el('goQaBtn').classList.remove('pill-primary-glow');
-      el('heroSummary').textContent = `Deep scan complete (${method}, SNR ${snrDb.toFixed(1)} dB, CV ${beatCv ?? '--'}). Aligns with your ${baseHr} bpm baseline.`;
+      el('heroSummary').textContent = `Clean capture (SNR ${snrDb.toFixed(1)} dB). ${lastLongitudinal.longitudinal_summary}`;
     }
 
     lastOutcome = {
-      status: ambiguous ? 'Track & Monitor' : 'Within Baseline',
-      confidence: lowConfidence ? 0.48 : 0.80,
+      status: dspRedFlag ? 'Seek Clinical Evaluation' : (ambiguous ? 'Track & Monitor' : 'Within Baseline'),
+      confidence: lowConfidence ? 0.5 : 0.82,
       summary: el('heroSummary').textContent,
-      next_steps: lowConfidence
-        ? ['For higher clarity, press mic firmly against bare chest away from fans.', 'Run Quick Q&A for a guided symptom check-in.']
-        : ['Save this check to History or run Quick Q&A anytime.']
+      next_steps: ['Complete the tailored Quick Q&A below to finalize and save your check-in.']
     };
+    currentFollowupQuestions = buildFallbackQuestions(lastDsp);
+    lastInitialAi = null;
 
-    const hasAiRoute = Boolean((aiConfig.key || '').trim() || ((el('cfApiInput')?.value || authState.cfUrl || '').trim().startsWith('https://')));
-    if (hasAiRoute) {
-      el('orbSubLbl').textContent = '4/4 AI Listening...';
-      if (el('heroAiChip')) el('heroAiChip').textContent = 'AI: Listening...';
-      try {
-        const aiRes = await runAiAudioAnalysis(lastDsp, normBuf);
-        if (aiRes && aiRes.parsed && aiRes.parsed.summary) {
-          const p = aiRes.parsed;
-          if (el('heroAiChip')) { el('heroAiChip').textContent = aiRes.engine; el('heroAiChip').className = 'status-badge ok'; }
-          const heard = p.heard_features ? ` [${p.heard_features}]` : '';
-          el('heroSummary').textContent = `${p.summary}${heard}`;
-          if (p.status) {
-            el('heroBadge').textContent = p.status;
-            el('heroBadge').className = 'status-badge ' + (p.status === 'Within Baseline' ? 'ok' : (p.status === 'Seek Clinical Evaluation' ? 'danger' : 'warn'));
-          }
-          lastOutcome = {
-            status: p.status || lastOutcome.status,
-            confidence: typeof p.confidence === 'number' ? p.confidence : lastOutcome.confidence,
-            summary: p.summary,
-            next_steps: Array.isArray(p.next_steps) ? p.next_steps : lastOutcome.next_steps
-          };
+    // STAGE 4: Multimodal AI Deep Screening
+    el('orbSubLbl').textContent = '4/5 AI Screening...';
+    if (el('heroAiChip')) el('heroAiChip').textContent = 'Stage 4/5: AI Listening...';
+    try {
+      const aiRes = await runAiAudioAnalysis(lastDsp, lastLongitudinal, normBuf);
+      if (aiRes && aiRes.parsed && aiRes.parsed.summary) {
+        const p = aiRes.parsed;
+        lastInitialAi = p;
+        if (el('heroAiChip')) { el('heroAiChip').textContent = aiRes.engine; el('heroAiChip').className = 'status-badge ok'; }
+        const heard = p.heard_features ? ` [${p.heard_features}]` : '';
+        el('heroSummary').textContent = `${p.summary}${heard}`;
+        if (p.status) {
+          el('heroBadge').textContent = p.status;
+          el('heroBadge').className = 'status-badge ' + (p.status === 'Within Baseline' ? 'ok' : (p.status === 'Seek Clinical Evaluation' ? 'danger' : 'warn'));
         }
-      } catch (err) {
-        if (el('heroAiChip')) { el('heroAiChip').textContent = 'Deep Local DSP'; el('heroAiChip').className = 'status-badge warn'; }
+        if (p.red_flag_alert || p.status === 'Seek Clinical Evaluation' || dspRedFlag) {
+          showRedFlagBanner(p.red_flag_reason || 'AI or DSP flagged an unusual acoustic pattern.');
+        }
+        if (Array.isArray(p.followup_questions) && p.followup_questions.length >= 2) {
+          currentFollowupQuestions = p.followup_questions.slice(0, 4).map((q, i) => ({
+            id: q.id || `q${i + 1}`,
+            question: q.question || q.q || 'Any symptoms right now?',
+            options: Array.isArray(q.options) && q.options.length ? q.options : ['None', 'Mild', 'Yes']
+          }));
+        }
+        lastOutcome = {
+          status: p.status || lastOutcome.status,
+          confidence: typeof p.confidence === 'number' ? p.confidence : lastOutcome.confidence,
+          summary: p.summary,
+          next_steps: Array.isArray(p.next_steps) ? p.next_steps : lastOutcome.next_steps
+        };
       }
-    } else {
-      if (el('heroAiChip')) el('heroAiChip').textContent = 'Deep Local DSP';
+    } catch (err) {
+      if (el('heroAiChip')) { el('heroAiChip').textContent = 'Deep Local DSP'; el('heroAiChip').className = 'status-badge warn'; }
     }
+
+    // STAGE 5 UNLOCK: Reveal post-recording tailored follow-up questions
+    hasAnalyzedRecording = true;
+    updateQaLockUI();
+    el('goQaBtn').classList.add('pill-primary-glow');
+    if (el('view-qa').classList.contains('active')) renderQuickQaForm();
 
     orbState = 'idle';
     el('recordBtn').className = 'orb-btn';
     el('orbMainLbl').textContent = 'Listen Again';
     el('orbSubLbl').textContent = '15s Raw Mic';
-    setStatusCaption('Analysis complete. Review below or tap Quick Q&A.');
+    setStatusCaption('Stage 5 ready: tap Quick Q&A to answer tailored follow-up questions.');
+
+    if (typeof resumeLiveMicAfterRecording === 'function') {
+      resumeLiveMicAfterRecording({ dsp: lastDsp, longitudinal: lastLongitudinal, outcome: lastOutcome });
+    }
   }
 
-  // Quick Q&A with Selectable Chips + Custom Answer
-  function renderQuickQaForm() {
-    qaHistory = [];
+  async function saveSessionToHistoryAndCloud(sessionEntry) {
+    patientContext.sessions.push(sessionEntry);
+    saveContext();
+    try {
+      await cloudFetch('/api/memory', 'PUT', patientContext);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function evaluateFollowupQa(customQaList = null) {
+    if (!hasAnalyzedRecording || !lastDsp) {
+      return { error: 'Record or run Demo Signal first before answering follow-up questions.' };
+    }
+    const qs = currentFollowupQuestions.length ? currentFollowupQuestions : buildFallbackQuestions(lastDsp);
+    qaHistory = customQaList && customQaList.length
+      ? customQaList
+      : qs.map((item, idx) => ({ question: item.question, answer: (el(`qa_in_${idx}`)?.value || '').trim() || 'None' }));
+
+    let engineUsed = 'Local Rules';
+    let outcome = null;
+
+    const userKey = (aiConfig.key || '').trim();
+    if (userKey) {
+      try {
+        outcome = await callGeminiEvaluate(lastDsp, patientContext, qaHistory);
+        engineUsed = 'Gemini AI (Key)';
+      } catch (_) {}
+    }
+    if (!outcome) {
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (authState.token) headers['Authorization'] = `Bearer ${authState.token}`;
+        const resp = await fetch(`${getCfBase()}/api/ai/refine`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ dsp: lastDsp, longitudinal: lastLongitudinal, initial_ai: lastInitialAi, baseline: patientContext.baseline, qa_history: qaHistory })
+        });
+        if (resp.ok) {
+          const d = await resp.json();
+          if (d && d.summary) {
+            outcome = {
+              status: d.status || 'Track & Monitor',
+              confidence: typeof d.confidence === 'number' ? d.confidence : 0.82,
+              summary: d.summary,
+              red_flag_alert: Boolean(d.red_flag_alert),
+              red_flag_reason: d.red_flag_reason || '',
+              next_steps: Array.isArray(d.next_steps) ? d.next_steps : ['Save check-in and track over time.']
+            };
+            engineUsed = `Gemini AI (${d.model_used || 'Cloud'})`;
+          }
+        }
+      } catch (_) {}
+    }
+    if (!outcome) {
+      outcome = localEvaluateRules(lastDsp, patientContext, qaHistory);
+    }
+
+    lastOutcome = outcome;
+    if (outcome.red_flag_alert || outcome.status === 'Seek Clinical Evaluation') {
+      showRedFlagBanner(outcome.red_flag_reason || outcome.summary);
+    }
+    if (el('heroSummary')) el('heroSummary').textContent = outcome.summary;
+    if (el('heroBadge')) {
+      el('heroBadge').textContent = outcome.status;
+      el('heroBadge').className = 'status-badge ' + (outcome.status === 'Within Baseline' ? 'ok' : (outcome.status === 'Seek Clinical Evaluation' ? 'danger' : 'warn'));
+    }
+    el('goQaBtn').classList.remove('pill-primary-glow');
+
+    const sessEntry = {
+      session_id: 's_' + Math.random().toString(16).slice(2, 10),
+      timestamp: new Date().toISOString(),
+      mode: lastDsp.mode,
+      audio_drive_file_id: null,
+      quality_gate: lastDsp.quality_gate,
+      dsp_metrics: lastDsp,
+      longitudinal: lastLongitudinal,
+      qa_history: qaHistory,
+      outcome
+    };
+    const synced = await saveSessionToHistoryAndCloud(sessEntry);
+    aiChatLog = [{ role: 'bot', text: `${engineUsed}: ${outcome.summary}` }];
     const box = el('qaContainer');
-    box.innerHTML = QUICK_QA.map((item, idx) => `
+    if (box) renderOutcomeCard(box, outcome, engineUsed, synced);
+    return { outcome, engineUsed, synced };
+  }
+
+  // Stage 5: Post-Recording Adaptive Follow-Up Questions (STRICT LOCK before recording)
+  function renderQuickQaForm() {
+    const box = el('qaContainer');
+    if (!box) return;
+    if (!hasAnalyzedRecording || !lastDsp) {
+      box.innerHTML = `
+        <div id="qaLockedCard" style="text-align:center;padding:18px 12px;">
+          <div style="font-size:0.98rem;font-weight:700;color:#fff;margin-bottom:6px;">Follow-Up Questions Locked</div>
+          <div style="font-size:0.84rem;color:var(--ink-soft);margin-bottom:14px;">Record a 15s sound first to unlock tailored follow-up questions</div>
+          <button id="qaGoListenBtn" class="cta-solid" type="button" style="max-width:220px;">Go to Listen →</button>
+        </div>
+      `;
+      if (el('qaGoListenBtn')) el('qaGoListenBtn').addEventListener('click', () => switchView('listen'));
+      return;
+    }
+
+    qaHistory = [];
+    const qs = currentFollowupQuestions.length ? currentFollowupQuestions : buildFallbackQuestions(lastDsp);
+    box.innerHTML = `
+      <div style="font-size:0.76rem;color:var(--ink-dim);margin-bottom:10px;">
+        Tailored for your <strong>${esc(lastDsp.mode.toUpperCase())}</strong> recording · ${esc(lastLongitudinal?.longitudinal_summary || '')}
+      </div>
+    ` + qs.map((item, idx) => `
       <div style="margin-bottom:12px;">
-        <div class="qa-q">${idx + 1}. ${item.q}</div>
+        <div class="qa-q">${idx + 1}. ${esc(item.question)}</div>
         <div class="chip-wrap">
-          ${item.opts.map(o => `<button type="button" class="opt-chip" data-qi="${idx}" data-v="${o}">${o}</button>`).join('')}
+          ${(item.options || []).map(o => `<button type="button" class="opt-chip" data-qi="${idx}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}
         </div>
         <input id="qa_in_${idx}" class="glass-input" type="text" placeholder="Or type custom answer...">
       </div>
-    `).join('') + `<button id="finishQaBtn" class="cta-solid" type="button" style="max-width:100%;margin-top:6px;">Evaluate Check-In →</button>`;
+    `).join('') + `<button id="finishQaBtn" class="cta-solid" type="button" style="max-width:100%;margin-top:6px;">Evaluate &amp; Save Check-In →</button>`;
 
     box.querySelectorAll('.opt-chip').forEach(ch => {
       ch.addEventListener('click', () => {
@@ -2154,116 +2622,118 @@
 
     el('finishQaBtn').addEventListener('click', async () => {
       const btn = el('finishQaBtn');
-      qaHistory = QUICK_QA.map((item, idx) => ({ question: item.q, answer: (el(`qa_in_${idx}`).value || '').trim() || 'None' }));
       btn.disabled = true;
-      btn.textContent = (aiConfig.key || '').trim() ? 'Analyzing with Gemini AI...' : 'Evaluating Check-In...';
-
-      let engineUsed = 'Local Rules';
-      let outcome = null;
-
-      if ((aiConfig.key || '').trim()) {
-        try {
-          outcome = await callGeminiEvaluate(lastDsp, patientContext, qaHistory);
-          engineUsed = 'Gemini AI';
-        } catch (err) {
-          showToast(`Gemini fallback to local rules: ${err.message}`, 'warn');
-        }
-      }
-      if (!outcome) {
-        outcome = localEvaluateRules(lastDsp, patientContext, qaHistory);
-      }
-
-      lastOutcome = outcome;
-      aiChatLog = [{ role: 'bot', text: `${engineUsed}: ${outcome.summary}` }];
-      renderOutcomeCard(box, outcome, engineUsed);
+      btn.textContent = 'Refining & Saving...';
+      await evaluateFollowupQa();
     });
   }
 
   function localEvaluateRules(dsp, ctx, qa) {
     const joined = qa.map(x => x.answer).join(' ').toLowerCase();
-    const red = ['chest pain', 'severe', 'dizzy', 'short of breath', 'shortness of breath', 'faint', 'fever'].some(k => joined.includes(k));
+    const red = ['chest pain', 'severe', 'dizzy', 'short of breath', 'shortness of breath', 'faint', 'fever', 'wheezing'].some(k => joined.includes(k));
     const delta = dsp?.baseline_hr_delta_bpm;
     if (red || (delta !== null && delta !== undefined && Math.abs(delta) >= 25)) {
       return {
         status: 'Seek Clinical Evaluation',
         confidence: 0.85,
+        red_flag_alert: true,
+        red_flag_reason: 'Reported symptoms or marked baseline deviation.',
         summary: 'Flagged symptoms or large baseline deviation warrant prompt medical evaluation.',
         next_steps: ['Seek in-person clinical evaluation if symptoms are active.', 'Do not rely on phone recordings to rule out emergencies.']
       };
     }
-    if (delta !== null && delta !== undefined && Math.abs(delta) >= 15) {
+    if ((delta !== null && delta !== undefined && Math.abs(delta) >= 15) || (lastLongitudinal?.drift_flags?.length > 0)) {
       return {
         status: 'Track & Monitor',
-        confidence: 0.72,
-        summary: `Mild variance (${dsp.estimated_bpm} bpm vs ${ctx.baseline.resting_hr_bpm} bpm baseline).`,
-        next_steps: ['Hydrate, rest 15 minutes, and re-check in a quiet room.', 'Export Drive JSON to track trends.']
+        confidence: 0.74,
+        red_flag_alert: false,
+        summary: `Mild variance detected. ${lastLongitudinal?.longitudinal_summary || ''}`.trim(),
+        next_steps: ['Hydrate, rest 15 minutes, and re-check in a quiet room.', 'Track repeat checks in History.']
       };
     }
     return {
       status: 'Within Baseline',
-      confidence: 0.8,
-      summary: 'Metrics and context look steady relative to your baseline.',
-      next_steps: ['Save session to History.', 'Keep hydrating and resting normally.']
+      confidence: 0.82,
+      red_flag_alert: false,
+      summary: 'Your recording and check-in answers look steady against your personal baseline.',
+      next_steps: ['Saved to History & Cloudflare D1.', 'Keep hydrating and resting normally.']
     };
   }
 
   async function callGeminiEvaluate(dsp, ctx, qa) {
-    const model = aiConfig.model || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(aiConfig.key.trim())}`;
-    const sys = `You are a non-diagnostic acoustic bio-signal screening assistant. Never diagnose diseases or fabricate numbers not in the input. Compare DSP metrics against patient baseline and Q&A answers. Return STRICT JSON only with keys: {"status":"Within Baseline"|"Re-record Needed"|"Track & Monitor"|"Seek Clinical Evaluation","confidence":0.0-1.0,"summary":"concise 1-2 sentence explanation","next_steps":["step 1","step 2"]}.`;
+    const modelsToTry = [aiConfig.model || 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+    const sys = `You are a non-diagnostic acoustic bio-signal screening assistant. Never diagnose diseases or fabricate numbers not in the input. Compare DSP metrics + longitudinal diff against patient baseline and Q&A answers. Return STRICT JSON only with keys: {"status":"Within Baseline"|"Re-record Needed"|"Track & Monitor"|"Seek Clinical Evaluation","confidence":0.0-1.0,"summary":"concise 1-2 sentence explanation","red_flag_alert":false,"red_flag_reason":"","next_steps":["step 1","step 2"]}.`;
     const payload = {
       systemInstruction: { parts: [{ text: sys }] },
-      contents: [{ role: 'user', parts: [{ text: JSON.stringify({ dsp_metrics: dsp, patient_context: { baseline: ctx.baseline, active_context: ctx.active_context }, qa_history: qa }) }] }],
+      contents: [{ role: 'user', parts: [{ text: JSON.stringify({ dsp_metrics: dsp, longitudinal: lastLongitudinal, patient_context: { baseline: ctx.baseline, active_context: ctx.active_context }, qa_history: qa }) }] }],
       generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
     };
-    const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const data = await resp.json();
-    const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = JSON.parse(txt);
-    const valid = ['Within Baseline', 'Re-record Needed', 'Track & Monitor', 'Seek Clinical Evaluation'];
-    if (!valid.includes(parsed.status)) throw new Error('Invalid status');
-    return {
-      status: parsed.status,
-      confidence: typeof parsed.confidence === 'number' ? Math.max(0, Math.min(1, parsed.confidence)) : 0.75,
-      summary: String(parsed.summary || 'Analysis complete.'),
-      next_steps: Array.isArray(parsed.next_steps) ? parsed.next_steps.slice(0, 4).map(String) : ['Discuss persistent changes with a clinician.']
-    };
+    for (const m of modelsToTry) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(aiConfig.key.trim())}`;
+      const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (resp.ok) {
+        const data = await resp.json();
+        const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+        const valid = ['Within Baseline', 'Re-record Needed', 'Track & Monitor', 'Seek Clinical Evaluation'];
+        if (!valid.includes(parsed.status)) throw new Error('Invalid status');
+        return {
+          status: parsed.status,
+          confidence: typeof parsed.confidence === 'number' ? Math.max(0, Math.min(1, parsed.confidence)) : 0.75,
+          summary: String(parsed.summary || 'Analysis complete.'),
+          red_flag_alert: Boolean(parsed.red_flag_alert),
+          red_flag_reason: String(parsed.red_flag_reason || ''),
+          next_steps: Array.isArray(parsed.next_steps) ? parsed.next_steps.slice(0, 4).map(String) : ['Discuss persistent changes with a clinician.']
+        };
+      }
+      if (resp.status !== 404 && resp.status !== 503) throw new Error(`HTTP ${resp.status}`);
+    }
+    throw new Error('Gemini unavailable');
   }
 
   async function callGeminiChat(userMsg) {
-    if (!(aiConfig.key || '').trim()) {
-      const bpm = lastDsp?.estimated_bpm ?? 'N/A';
-      return `Offline rules mode: latest estimate is ${bpm} bpm vs your ${patientContext.baseline.resting_hr_bpm} bpm baseline. Add a Gemini API key in History for full conversational AI.`;
+    const userKey = (aiConfig.key || '').trim();
+    const bodyObj = { dsp_metrics: lastDsp, longitudinal: lastLongitudinal, baseline: patientContext.baseline, qa_history: qaHistory, outcome: lastOutcome, user_question: userMsg };
+    if (userKey) {
+      const modelsToTry = [aiConfig.model || 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+      for (const m of modelsToTry) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(userKey)}`;
+        const sys = `You are a calm, concise, non-diagnostic acoustic bio-signal screening assistant. Answer strictly from the provided DSP metrics, baseline, and Q&A history in 2-3 plain sentences. Never diagnose or invent numbers.`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(bodyObj) }] }], generationConfig: { temperature: 0.3 } })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          return (data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response returned.').trim();
+        }
+        if (resp.status !== 404 && resp.status !== 503) throw new Error(`HTTP ${resp.status}`);
+      }
     }
-    const model = aiConfig.model || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(aiConfig.key.trim())}`;
-    const sys = `You are a calm, concise, non-diagnostic acoustic bio-signal screening assistant. Answer strictly from the provided DSP metrics, baseline, and Q&A history in 2-4 plain sentences. Never diagnose or invent numbers.`;
-    const payload = {
-      systemInstruction: { parts: [{ text: sys }] },
-      contents: [{ role: 'user', parts: [{ text: JSON.stringify({ dsp_metrics: lastDsp, baseline: patientContext.baseline, qa_history: qaHistory, outcome: lastOutcome, user_question: userMsg }) }] }],
-      generationConfig: { temperature: 0.3 }
-    };
-    const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const headers = { 'Content-Type': 'application/json' };
+    if (authState.token) headers['Authorization'] = `Bearer ${authState.token}`;
+    const resp = await fetch(`${getCfBase()}/api/ai/chat`, { method: 'POST', headers, body: JSON.stringify(bodyObj) });
+    if (!resp.ok) throw new Error(`Cloud HTTP ${resp.status}`);
     const data = await resp.json();
-    return (data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response returned.').trim();
+    return data.reply || 'No response returned.';
   }
 
-  function renderOutcomeCard(box, outcome, engineUsed) {
+  function renderOutcomeCard(box, outcome, engineUsed, cloudSynced = false) {
     const cls = outcome.status === 'Within Baseline' ? 'ok' : (outcome.status === 'Seek Clinical Evaluation' ? 'danger' : 'warn');
     box.innerHTML = `
       <div class="result-top">
         <div style="font-size:1.05rem;font-weight:800;">${esc(outcome.status)}</div>
         <span class="status-badge ${cls}">${Math.round(outcome.confidence * 100)}%</span>
       </div>
+      ${(outcome.red_flag_alert || outcome.status === 'Seek Clinical Evaluation') ? `<div style="margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1px solid rgba(248,113,113,0.75);background:rgba(127,29,29,0.58);color:#fecaca;font-size:0.78rem;font-weight:600;">Seek Clinical Evaluation: ${esc(outcome.red_flag_reason || outcome.summary)}</div>` : ''}
       <div class="result-sub" style="margin-bottom:8px;">${esc(outcome.summary)}</div>
+      <div style="font-size:0.72rem;color:var(--ink-dim);margin-bottom:8px;">${cloudSynced ? 'Saved to History & synced to Cloudflare D1.' : 'Saved to local History.'}</div>
       <ul style="margin:0 0 10px 18px;font-size:0.78rem;color:var(--ink-soft);">
         ${outcome.next_steps.map(st => `<li style="margin-bottom:4px;">${esc(st)}</li>`).join('')}
       </ul>
       <div class="helper-row" style="justify-content:flex-start;margin-bottom:8px;">
-        <button id="saveSessBtn" class="glass-pill active" type="button">Save to History</button>
-        <button id="redoQaBtn" class="glass-pill" type="button">New Q&amp;A</button>
+        <button id="saveSessBtn" class="glass-pill active" type="button">Sync D1 Now</button>
+        <button id="redoQaBtn" class="glass-pill" type="button">Re-run Q&amp;A</button>
       </div>
       <div style="border-top:1px solid rgba(255,255,255,0.14);padding-top:8px;">
         <div class="section-eyebrow" style="margin-bottom:4px;">Ask AI Follow-Up (${esc(engineUsed)})</div>
@@ -2302,12 +2772,13 @@
     el('aiChatSendBtn').addEventListener('click', sendChat);
     el('aiChatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
 
-    el('saveSessBtn').addEventListener('click', () => {
-      const d = lastDsp || { mode: currentMode, duration_sec: 0, sample_rate_hz: 0, quality_gate: { passed: true, snr_db: 0, clipping_ratio: 0, reasons: [] }, estimated_bpm: null, beat_regularity_cv: null, estimated_rr_rpm: null, baseline_hr_delta_bpm: null };
-      patientContext.sessions.push({ session_id: 's_' + Math.random().toString(16).slice(2, 10), timestamp: new Date().toISOString(), mode: d.mode, audio_drive_file_id: null, quality_gate: d.quality_gate, dsp_metrics: d, qa_history: qaHistory, outcome: lastOutcome });
-      saveContext();
-      showToast('Saved to History memory.', 'ok');
-      speakText('Saved to your history.');
+    el('saveSessBtn').addEventListener('click', async () => {
+      try {
+        await cloudFetch('/api/memory', 'PUT', patientContext);
+        showToast('Synced to Cloudflare D1.', 'ok');
+      } catch (err) {
+        showToast(`Saved locally (cloud sync: ${err.message}).`, 'warn');
+      }
     });
     el('redoQaBtn').addEventListener('click', renderQuickQaForm);
     speakText(`Outcome: ${outcome.status}. ${outcome.summary}`);
@@ -2341,15 +2812,26 @@
   });
 
   // Account (Google / Email / Guest) & Cloudflare D1 Sync
-  let authState = { provider: 'guest', email: '', name: 'Guest', token: '', cfUrl: '' };
+  let authState = { provider: 'guest', email: '', name: 'Guest', token: '', cfUrl: DEFAULT_CF_URL };
 
   function loadAuth() {
     try {
       const s = localStorage.getItem('bioacoustic_auth_v1');
       if (s) authState = { ...authState, ...JSON.parse(s) };
     } catch (_) {}
-    if (el('cfApiInput')) el('cfApiInput').value = authState.cfUrl || '';
+    if (!authState.cfUrl) authState.cfUrl = DEFAULT_CF_URL;
+    if (el('cfApiInput')) el('cfApiInput').value = authState.cfUrl;
     updateAuthUi();
+    updateAiBadges();
+    if (authState.token && authState.cfUrl) {
+      cloudFetch('/api/memory', 'GET').then(mem => {
+        if (mem && Array.isArray(mem.sessions) && mem.sessions.length > (patientContext.sessions || []).length) {
+          patientContext = { ...patientContext, ...mem };
+          try { localStorage.setItem('bioacoustic_patient_context_v1', JSON.stringify(patientContext)); } catch (_) {}
+          loadContext();
+        }
+      }).catch(() => {});
+    }
   }
   function saveAuth() {
     try { localStorage.setItem('bioacoustic_auth_v1', JSON.stringify(authState)); } catch (_) {}
@@ -2371,8 +2853,7 @@
   }
 
   async function cloudFetch(path, method = 'GET', body = null) {
-    const base = (el('cfApiInput').value || authState.cfUrl || '').trim().replace(/\/$/, '');
-    if (!base || !base.startsWith('https://')) throw new Error('Enter an https:// Cloudflare Worker URL');
+    const base = getCfBase();
     authState.cfUrl = base; saveAuth();
     const headers = { 'Content-Type': 'application/json' };
     if (authState.token) headers['Authorization'] = `Bearer ${authState.token}`;
@@ -2390,32 +2871,30 @@
     const email = (el('emailLoginInput').value || '').trim();
     if (!email || !email.includes('@')) { showToast('Enter a valid email address.', 'warn'); return; }
     authState = { ...authState, provider: 'email', email, name: email.split('@')[0] };
-    if ((el('cfApiInput').value || '').trim().startsWith('https://')) {
-      try {
-        const res = await cloudFetch('/api/auth/email', 'POST', { email });
-        if (res.token) authState.token = res.token;
-        showToast('Email session synced with Cloudflare D1.', 'ok');
-      } catch (err) {
-        showToast(`Local email active (cloud offline: ${err.message}).`, 'warn');
+    try {
+      const res = await cloudFetch('/api/auth/email', 'POST', { email });
+      if (res.token) authState.token = res.token;
+      saveAuth();
+      const mem = await cloudFetch('/api/memory', 'GET').catch(() => null);
+      if (mem && Array.isArray(mem.sessions) && mem.sessions.length) {
+        patientContext = { ...patientContext, ...mem };
+        try { localStorage.setItem('bioacoustic_patient_context_v1', JSON.stringify(patientContext)); } catch (_) {}
+        loadContext();
       }
-    } else {
-      showToast('Signed in locally with email. Add Cloudflare URL to sync.', 'ok');
+      showToast('Email session synced with Cloudflare D1.', 'ok');
+    } catch (err) {
+      saveAuth();
+      showToast(`Local email active (cloud offline: ${err.message}).`, 'warn');
     }
-    saveAuth();
   });
   el('googleLoginBtn').addEventListener('click', async () => {
-    const base = (el('cfApiInput').value || '').trim();
-    if (base.startsWith('https://')) {
-      try {
-        const res = await cloudFetch('/api/auth/google', 'POST', { return_to: window.location.href });
-        if (res.auth_url) { window.open(res.auth_url, '_blank', 'noopener'); return; }
-        if (res.token) { authState = { ...authState, provider: 'google', email: res.email || '', token: res.token }; saveAuth(); showToast('Google login synced.', 'ok'); return; }
-      } catch (err) {
-        showToast(`Google OAuth needs Cloudflare Worker (${err.message}).`, 'warn');
-        return;
-      }
+    try {
+      const res = await cloudFetch('/api/auth/google', 'POST', { return_to: window.location.href });
+      if (res.auth_url) { window.open(res.auth_url, '_blank', 'noopener'); return; }
+      if (res.token) { authState = { ...authState, provider: 'google', email: res.email || '', token: res.token }; saveAuth(); showToast('Google login synced.', 'ok'); return; }
+    } catch (err) {
+      showToast(`Google OAuth needs Cloudflare Worker (${err.message}).`, 'warn');
     }
-    showToast('Set your Cloudflare Worker HTTPS URL below to enable live Google OAuth.', 'warn');
   });
   el('syncCloudBtn').addEventListener('click', async () => {
     saveContext();
@@ -2537,14 +3016,12 @@
     }
     authState = { ...authState, provider: 'email', email, name: email.split('@')[0] };
     try {
-      const cf = (el('cfApiInput')?.value || authState.cfUrl || '').trim().replace(/\/$/, '');
-      if (cf.startsWith('https://')) {
-        const res = await fetch(`${cf}/api/auth/email`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email })
-        }).then(r => r.json());
-        if (res && res.token) authState.token = res.token;
-      }
+      const cf = getCfBase();
+      const res = await fetch(`${cf}/api/auth/email`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      }).then(r => r.json());
+      if (res && res.token) authState.token = res.token;
     } catch (_) {}
     saveAuth();
     finishAuthGate(`Signed in as ${email}`);
@@ -2553,21 +3030,19 @@
   el('gateGoogleBtn').addEventListener('click', async () => {
     const st = el('gateAuthStatus');
     try {
-      const cf = (el('cfApiInput')?.value || authState.cfUrl || '').trim().replace(/\/$/, '');
-      if (cf.startsWith('https://')) {
-        const res = await fetch(`${cf}/api/auth/google`, { method: 'POST' }).then(r => r.json());
-        if (res && res.token) {
-          authState = { ...authState, provider: 'google', email: res.email || '', name: res.name || 'Google User', token: res.token };
-          saveAuth();
-          finishAuthGate('Signed in with Google.');
-          return;
-        }
+      const cf = getCfBase();
+      const res = await fetch(`${cf}/api/auth/google`, { method: 'POST' }).then(r => r.json());
+      if (res && res.token) {
+        authState = { ...authState, provider: 'google', email: res.email || '', name: res.name || 'Google User', token: res.token };
+        saveAuth();
+        finishAuthGate('Signed in with Google.');
+        return;
       }
     } catch (_) {}
     authState = { ...authState, provider: 'google', email: '', name: 'Google User', token: '' };
     saveAuth();
-    if (st) st.textContent = 'Google session ready (connect Cloudflare URL in Studio for cloud sync).';
-    setTimeout(() => finishAuthGate('Signed in with Google.'), 350);
+    if (st) st.textContent = 'Google session ready.';
+    setTimeout(() => finishAuthGate('Signed in with Google.'), 300);
   });
 
   function initAuthGate() {
@@ -2594,13 +3069,21 @@
       try { navigator.serviceWorker.register('./sw.js').catch(() => {}); } catch (_) {}
     }
   });
-  // === GEMINI LIVE (gemini-live-1) NATIVE AUDIO AGENT ===
+
+  // === GEMINI LIVE (gemini-live-1 / gemini-4-live) INTERACTIVE NATIVE AUDIO AGENT ===
   let liveWs = null;
   let liveMicStream = null;
   let liveAudioCtx = null;
   let liveProcessor = null;
+  let liveSilentGain = null;
   let livePlayCtx = null;
   let liveNextPlayTime = 0;
+  let liveScheduledSources = [];
+  let livePausedForRec = false;
+  let liveActiveModel = 'models/gemini-live-1';
+  let liveSetupDone = false;
+  let livePcmAccum = [];
+  let livePcmSamples = 0;
 
   function setLiveUI(connected, statusText) {
     const btn = el('liveCallBtn');
@@ -2608,8 +3091,9 @@
     const strip = el('liveStatusStrip');
     if (lbl) lbl.textContent = connected ? 'End Call' : 'Live Call';
     if (btn) {
-      btn.style.background = connected ? 'rgba(239,68,68,0.32)' : 'rgba(16,185,129,0.22)';
-      btn.style.borderColor = connected ? 'rgba(239,68,68,0.65)' : 'rgba(16,185,129,0.45)';
+      btn.style.background = connected ? 'rgba(239,68,68,0.38)' : 'rgba(16,185,129,0.22)';
+      btn.style.borderColor = connected ? 'rgba(239,68,68,0.75)' : 'rgba(16,185,129,0.45)';
+      btn.style.boxShadow = connected ? '0 0 14px rgba(239,68,68,0.35)' : '';
     }
     if (strip) {
       if (statusText) {
@@ -2621,18 +3105,121 @@
     }
   }
 
-  function stopGeminiLive(reason = 'Call ended') {
-    if (liveProcessor) { try { liveProcessor.disconnect(); } catch (_) {} liveProcessor = null; }
-    if (liveAudioCtx) { try { liveAudioCtx.close(); } catch (_) {} liveAudioCtx = null; }
-    if (liveMicStream) { try { liveMicStream.getTracks().forEach(t => t.stop()); } catch (_) {} liveMicStream = null; }
-    if (liveWs) { try { liveWs.close(); } catch (_) {} liveWs = null; }
+  function clearPlaybackQueue() {
+    liveScheduledSources.forEach(s => { try { s.stop(); s.disconnect(); } catch (_) {} });
+    liveScheduledSources = [];
     liveNextPlayTime = 0;
+  }
+
+  function stopLiveMicOnly() {
+    if (liveProcessor) { try { liveProcessor.disconnect(); } catch (_) {} liveProcessor = null; }
+    if (liveSilentGain) { try { liveSilentGain.disconnect(); } catch (_) {} liveSilentGain = null; }
+    if (liveMicStream) { try { liveMicStream.getTracks().forEach(t => t.stop()); } catch (_) {} liveMicStream = null; }
+    livePcmAccum = [];
+    livePcmSamples = 0;
+  }
+
+  function stopGeminiLive(reason = 'Call ended') {
+    livePausedForRec = false;
+    liveSetupDone = false;
+    stopLiveMicOnly();
+    clearPlaybackQueue();
+    if (liveAudioCtx) { try { liveAudioCtx.close(); } catch (_) {} liveAudioCtx = null; }
+    if (livePlayCtx) { try { livePlayCtx.close(); } catch (_) {} livePlayCtx = null; }
+    if (liveWs) { try { liveWs.close(); } catch (_) {} liveWs = null; }
     setLiveUI(false, reason);
+  }
+
+  function pauseLiveMicForRecording() {
+    if (!liveWs || liveWs.readyState !== WebSocket.OPEN) return;
+    livePausedForRec = true;
+    stopLiveMicOnly();
+    setLiveUI(true, 'Live paused for 15s recording...');
+  }
+
+  async function resumeLiveMicAfterRecording(summaryPayload) {
+    if (!livePausedForRec || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
+    livePausedForRec = false;
+    try {
+      await attachLiveMicStream();
+      setLiveUI(true, 'Live · Listening');
+      if (summaryPayload) {
+        liveWs.send(JSON.stringify({
+          clientContent: {
+            turns: [{ role: 'user', parts: [{ text: `My 15-second recording just finished. Here are the findings: ${JSON.stringify(summaryPayload)}. Tell me what you found in 1-2 short warm sentences.` }] }],
+            turnComplete: true
+          }
+        }));
+      }
+    } catch (err) {
+      setLiveUI(true, `Live mic resume error: ${err.message}`);
+    }
+  }
+
+  function downsampleTo16kInt16(floatArr, inRate) {
+    const outRate = 16000;
+    if (inRate === outRate) {
+      const pcm = new Int16Array(floatArr.length);
+      for (let i = 0; i < floatArr.length; i++) pcm[i] = Math.max(-1, Math.min(1, floatArr[i])) * 32767;
+      return pcm;
+    }
+    const ratio = inRate / outRate;
+    const outLen = Math.max(1, Math.floor(floatArr.length / ratio));
+    const pcm = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const idx = i * ratio;
+      const i0 = Math.floor(idx);
+      const i1 = Math.min(floatArr.length - 1, i0 + 1);
+      const frac = idx - i0;
+      const s = floatArr[i0] * (1 - frac) + floatArr[i1] * frac;
+      pcm[i] = Math.max(-1, Math.min(1, s)) * 32767;
+    }
+    return pcm;
+  }
+
+  async function attachLiveMicStream() {
+    liveMicStream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+    if (!liveAudioCtx || liveAudioCtx.state === 'closed') {
+      liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (liveAudioCtx.state === 'suspended') await liveAudioCtx.resume();
+
+    const src = liveAudioCtx.createMediaStreamSource(liveMicStream);
+    liveSilentGain = liveAudioCtx.createGain();
+    liveSilentGain.gain.value = 0.0;
+    liveSilentGain.connect(liveAudioCtx.destination);
+
+    liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
+    const inRate = liveAudioCtx.sampleRate;
+    liveProcessor.onaudioprocess = (e) => {
+      if (!liveWs || liveWs.readyState !== WebSocket.OPEN || !liveSetupDone || livePausedForRec) return;
+      const pcm = downsampleTo16kInt16(e.inputBuffer.getChannelData(0), inRate);
+      livePcmAccum.push(pcm);
+      livePcmSamples += pcm.length;
+      if (livePcmSamples < 2048) return; // ~128 ms chunks at 16 kHz
+
+      const merged = new Int16Array(livePcmSamples);
+      let off = 0;
+      for (const c of livePcmAccum) { merged.set(c, off); off += c.length; }
+      livePcmAccum = [];
+      livePcmSamples = 0;
+
+      const bytes = new Uint8Array(merged.buffer);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      liveWs.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } }));
+    };
+    src.connect(liveProcessor);
+    liveProcessor.connect(liveSilentGain);
   }
 
   function playPcm24k(base64) {
     try {
-      if (!livePlayCtx) livePlayCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      if (!livePlayCtx || livePlayCtx.state === 'closed') {
+        livePlayCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      }
       if (livePlayCtx.state === 'suspended') livePlayCtx.resume();
       const bin = atob(base64);
       const bytes = new Uint8Array(bin.length);
@@ -2649,6 +3236,13 @@
       if (liveNextPlayTime < now) liveNextPlayTime = now;
       src.start(liveNextPlayTime);
       liveNextPlayTime += buf.duration;
+      liveScheduledSources.push(src);
+      src.onended = () => {
+        liveScheduledSources = liveScheduledSources.filter(s => s !== src);
+        if (liveScheduledSources.length === 0 && liveWs && liveWs.readyState === WebSocket.OPEN && !livePausedForRec) {
+          setLiveUI(true, 'Live · Listening');
+        }
+      };
     } catch (_) {}
   }
 
@@ -2662,60 +3256,119 @@
           const tab = document.querySelector(`[data-mode="${args.mode}"]`);
           if (tab) tab.click();
         }
-        if (el('orbBtn')) el('orbBtn').click();
-        result = { started: true, mode: args.mode || 'heart' };
+        if (!isRecording && el('recordBtn')) el('recordBtn').click();
+        result = { started: true, mode: currentMode, duration_sec: CAPTURE_SEC };
       } else if (name === 'run_demo_signal') {
         if (args.mode) {
           const tab = document.querySelector(`[data-mode="${args.mode}"]`);
           if (tab) tab.click();
         }
-        if (el('demoBtn')) el('demoBtn').click();
-        result = { demo_started: true, mode: args.mode || 'heart' };
-      } else if (name === 'get_latest_reading') {
+        loadBuffer(generateDemoBuffer(currentMode));
+        await runAnalysis();
         result = {
-          bpm: el('heroBpm')?.textContent || null,
-          status: el('heroStatus')?.textContent || null,
-          summary: el('heroSummary')?.textContent || null,
+          demo_complete: true,
+          mode: currentMode,
+          estimated_bpm: lastDsp?.estimated_bpm ?? null,
+          estimated_rr_rpm: lastDsp?.estimated_rr_rpm ?? null,
+          snr_db: lastDsp?.quality_gate?.snr_db ?? null,
+          status: lastOutcome?.status ?? null,
+          summary: lastOutcome?.summary ?? null,
+          followup_questions: currentFollowupQuestions
         };
+      } else if (name === 'get_latest_reading') {
+        result = lastDsp ? {
+          has_reading: true,
+          mode: lastDsp.mode,
+          bpm: lastDsp.estimated_bpm,
+          breathing_rpm: lastDsp.estimated_rr_rpm,
+          snr_db: lastDsp.quality_gate?.snr_db,
+          confidence: lastOutcome?.confidence ?? null,
+          status: lastOutcome?.status ?? null,
+          summary: lastOutcome?.summary ?? null,
+          longitudinal: lastLongitudinal
+        } : { has_reading: false, message: 'No recording analyzed yet.' };
       } else if (name === 'get_history') {
-        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{}');
+        if (authState.token) {
+          try {
+            const mem = await cloudFetch('/api/memory', 'GET');
+            if (mem && Array.isArray(mem.sessions) && mem.sessions.length > (patientContext.sessions || []).length) {
+              patientContext = { ...patientContext, ...mem };
+              saveContext();
+            }
+          } catch (_) {}
+        }
         const limit = Number(args.limit || 5);
-        result = { sessions: (ctx.sessions || []).slice(0, limit) };
+        const list = (patientContext.sessions || []).slice(-limit).reverse().map(s => ({
+          timestamp: s.timestamp,
+          mode: s.mode || s.dsp_metrics?.mode,
+          bpm: s.dsp_metrics?.estimated_bpm,
+          rr_rpm: s.dsp_metrics?.estimated_rr_rpm,
+          status: s.outcome?.status,
+          summary: s.outcome?.summary
+        }));
+        result = { total_sessions: (patientContext.sessions || []).length, recent: list };
       } else if (name === 'save_current_reading') {
-        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{"baseline":{"resting_hr_bpm":70},"sessions":[]}');
-        ctx.sessions = ctx.sessions || [];
-        ctx.sessions.unshift({ bpm: el('heroBpm')?.textContent || null, status: el('heroStatus')?.textContent || null, note: args.note || '', ts: new Date().toISOString() });
-        localStorage.setItem('bioacoustic_context', JSON.stringify(ctx));
-        if (typeof syncMemoryToCloud === 'function') syncMemoryToCloud().catch(() => {});
-        result = { saved: true, count: ctx.sessions.length };
+        if (!lastDsp) {
+          result = { saved: false, error: 'No analyzed reading available yet.' };
+        } else {
+          const entry = {
+            session_id: 's_' + Math.random().toString(16).slice(2, 10),
+            timestamp: new Date().toISOString(),
+            mode: lastDsp.mode,
+            audio_drive_file_id: null,
+            quality_gate: lastDsp.quality_gate,
+            dsp_metrics: lastDsp,
+            longitudinal: lastLongitudinal,
+            qa_history: qaHistory,
+            outcome: { ...(lastOutcome || {}), note: args.note || '' }
+          };
+          const synced = await saveSessionToHistoryAndCloud(entry);
+          result = { saved: true, cloud_synced: synced, total_sessions: patientContext.sessions.length };
+        }
       } else if (name === 'get_user_context') {
-        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{}');
         result = {
-          baseline_hr: ctx?.baseline?.resting_hr_bpm || 70,
-          notes: ctx?.last_note || '',
-          auth_mode: localStorage.getItem('bioacoustic_auth_mode') || 'guest',
-          email: localStorage.getItem('bioacoustic_auth_email') || null,
+          baseline_hr: patientContext.baseline?.resting_hr_bpm ?? 70,
+          baseline_rr: patientContext.baseline?.resting_rr_rpm ?? 14,
+          notes: patientContext.active_context?.notes || '',
+          symptoms: patientContext.active_context?.current_symptoms || [],
+          auth_provider: authState.provider,
+          email: authState.email || null
         };
       } else if (name === 'save_user_context') {
-        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{"baseline":{"resting_hr_bpm":70},"sessions":[]}');
-        if (args.baseline_hr) ctx.baseline.resting_hr_bpm = Number(args.baseline_hr);
-        if (args.notes) ctx.last_note = String(args.notes);
-        localStorage.setItem('bioacoustic_context', JSON.stringify(ctx));
-        if (typeof syncMemoryToCloud === 'function') syncMemoryToCloud().catch(() => {});
-        result = { saved: true, baseline_hr: ctx.baseline.resting_hr_bpm };
+        if (args.baseline_hr) {
+          patientContext.baseline.resting_hr_bpm = Number(args.baseline_hr);
+          if (el('ctxHr')) el('ctxHr').value = patientContext.baseline.resting_hr_bpm;
+        }
+        if (args.notes) {
+          patientContext.active_context.notes = String(args.notes);
+          if (el('ctxSymptoms')) el('ctxSymptoms').value = String(args.notes);
+        }
+        saveContext();
+        let synced = false;
+        try { await cloudFetch('/api/memory', 'PUT', patientContext); synced = true; } catch (_) {}
+        result = { saved: true, cloud_synced: synced, baseline_hr: patientContext.baseline.resting_hr_bpm, notes: patientContext.active_context.notes };
+      } else if (name === 'submit_followup_answers') {
+        const rawAns = Array.isArray(args.answers) ? args.answers : [String(args.answers || '')];
+        const qs = currentFollowupQuestions.length ? currentFollowupQuestions : buildFallbackQuestions(lastDsp);
+        const mapped = qs.map((q, i) => ({
+          question: q.question,
+          answer: typeof rawAns[i] === 'object' ? (rawAns[i].answer || 'None') : String(rawAns[i] || 'None')
+        }));
+        result = await evaluateFollowupQa(mapped);
       } else if (name === 'switch_screen') {
-        const target = args.screen === 'qa' ? 'checkin' : args.screen;
-        const nav = document.querySelector(`[data-view="${target}"]`);
-        if (nav) nav.click();
+        switchView(args.screen === 'checkin' ? 'qa' : args.screen);
         result = { switched_to: args.screen };
       } else if (name === 'open_studio') {
-        if (el('studioBackdrop')) el('studioBackdrop').classList.add('open');
+        if (el('studioBackdrop')) {
+          el('studioBackdrop').classList.add('open');
+          if (audioBuffer) { drawWaveform(); setTimeout(computeSpectrogram, 20); }
+        }
         result = { studio: 'open' };
       } else if (name === 'close_studio') {
         if (el('studioBackdrop')) el('studioBackdrop').classList.remove('open');
         result = { studio: 'closed' };
       } else if (name === 'end_call') {
-        setTimeout(() => stopGeminiLive('Call ended'), 350);
+        setTimeout(() => stopGeminiLive('Call ended'), 600);
         result = { ending: true, reason: args.reason || 'user_requested' };
       }
     } catch (e) {
@@ -2726,88 +3379,74 @@
     }
   }
 
-  async function startGeminiLive() {
-    if (liveWs) { stopGeminiLive('Call ended'); return; }
-    setLiveUI(true, 'Connecting...');
-
-    let wsUrl = 'wss://bioacoustic-ai-api.pixelpie-memory.workers.dev/api/ai/live';
-    const userKey = localStorage.getItem('bioacoustic_gemini_key') || '';
-    if (userKey) {
-      wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(userKey)}`;
-    } else {
-      try {
-        const tokResp = await fetch('https://bioacoustic-ai-api.pixelpie-memory.workers.dev/api/live/token', { method: 'POST' });
-        if (tokResp.ok) {
-          const tokData = await tokResp.json();
-          if (tokData.token) wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?access_token=${encodeURIComponent(tokData.token)}`;
-        }
-      } catch (_) {}
-    }
-
-    try {
-      liveMicStream = await navigator.mediaDevices.getUserMedia({ audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-    } catch (err) {
-      stopGeminiLive('Mic permission needed');
-      return;
-    }
-
-    liveWs = new WebSocket(wsUrl);
-    liveWs.onopen = () => {
-      setLiveUI(true, 'Listening...');
-      liveWs.send(JSON.stringify({
-        setup: {
-          model: 'models/gemini-live-1',
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } }
-          },
-          systemInstruction: {
-            parts: [{
-              text: 'You are BioAcoustic AI, a warm, calm, caring voice assistant made with love by Pickko at PixelPie Media. Use plain English for ages 10 to 90+. Keep every reply very short (1 to 2 short sentences max). Always pull real context (get_user_context, get_latest_reading, get_history) before answering questions about readings. Save context or readings when the user shares details. Never diagnose diseases; gently suggest seeing a doctor when readings look unusual. Whenever the user says "end the call", "cut the call", "hang up", "disconnect", "stop talking", or "bye", say a warm 2 to 4 word goodbye and IMMEDIATELY call end_call.'
-            }]
-          },
-          tools: [{
-            functionDeclarations: [
-              { name: 'start_recording', description: 'Switch mode and start 15s capture.', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', enum: ['heart', 'lungs', 'cough', 'custom'] } } } },
-              { name: 'run_demo_signal', description: 'Run synthetic demo signal analysis.', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', enum: ['heart', 'lungs', 'cough', 'custom'] } } } },
-              { name: 'get_latest_reading', description: 'Return latest BPM, status, and summary.' },
-              { name: 'get_history', description: 'Pull saved checks from history.', parameters: { type: 'OBJECT', properties: { limit: { type: 'NUMBER' } } } },
-              { name: 'save_current_reading', description: 'Save latest reading with optional note.', parameters: { type: 'OBJECT', properties: { note: { type: 'STRING' } } } },
-              { name: 'get_user_context', description: 'Return user baseline HR, notes, and account info.' },
-              { name: 'save_user_context', description: 'Update baseline HR and personal notes.', parameters: { type: 'OBJECT', properties: { baseline_hr: { type: 'NUMBER' }, notes: { type: 'STRING' } } } },
-              { name: 'switch_screen', description: 'Navigate to listen, qa, or history.', parameters: { type: 'OBJECT', properties: { screen: { type: 'STRING', enum: ['listen', 'qa', 'history'] } }, required: ['screen'] } },
-              { name: 'open_studio', description: 'Open the DSP Studio drawer.' },
-              { name: 'close_studio', description: 'Close the DSP Studio drawer.' },
-              { name: 'end_call', description: 'Immediately end the voice call.', parameters: { type: 'OBJECT', properties: { reason: { type: 'STRING' } } } }
-            ]
+  function buildLiveSetupPayload(modelName) {
+    return {
+      setup: {
+        model: modelName,
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } }
+        },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        systemInstruction: {
+          parts: [{
+            text: 'You are BioAcoustic AI, a warm, calm, caring voice assistant made with love by Pickko (MD Zobaed Islam Shanto) at PixelPie Media. Speak in plain English understandable for ages 10 to 90+. Keep every reply very short (1 to 2 short sentences max). Always pull real user context (get_user_context, get_latest_reading, get_history) before answering questions about readings. Save context or readings automatically when the user shares details or asks to log something. Never diagnose diseases—gently advise seeing a doctor when readings look unusual or symptoms feel concerning. Whenever the user says "end the call", "cut the call", "hang up", "disconnect", "stop talking", or "bye", say a warm 2 to 4 word goodbye and IMMEDIATELY call end_call.'
           }]
-        }
-      }));
+        },
+        tools: [{
+          functionDeclarations: [
+            { name: 'start_recording', description: 'Switch mode and start 15s raw bio-signal capture.', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', enum: ['heart', 'lungs', 'cough', 'custom'] } } } },
+            { name: 'run_demo_signal', description: 'Run synthetic demo signal analysis for a mode.', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', enum: ['heart', 'lungs', 'cough', 'custom'] } } } },
+            { name: 'get_latest_reading', description: 'Return latest BPM, breathing RPM, SNR, confidence, and summary.' },
+            { name: 'get_history', description: 'Pull saved checks from local history and Cloudflare D1.', parameters: { type: 'OBJECT', properties: { limit: { type: 'NUMBER' } } } },
+            { name: 'save_current_reading', description: 'Save latest reading with optional note to History and Cloudflare D1.', parameters: { type: 'OBJECT', properties: { note: { type: 'STRING' } } } },
+            { name: 'get_user_context', description: 'Return user baseline HR, notes, and signed-in account info.' },
+            { name: 'save_user_context', description: 'Update and persist baseline HR and personal notes.', parameters: { type: 'OBJECT', properties: { baseline_hr: { type: 'NUMBER' }, notes: { type: 'STRING' } } } },
+            { name: 'submit_followup_answers', description: 'Submit post-recording follow-up Q&A answers to refine outcome and save to D1.', parameters: { type: 'OBJECT', properties: { answers: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['answers'] } },
+            { name: 'switch_screen', description: 'Navigate to listen, qa, or history.', parameters: { type: 'OBJECT', properties: { screen: { type: 'STRING', enum: ['listen', 'qa', 'history'] } }, required: ['screen'] } },
+            { name: 'open_studio', description: 'Open the Pro Acoustic DSP Studio drawer.' },
+            { name: 'close_studio', description: 'Close the Pro Acoustic DSP Studio drawer.' },
+            { name: 'end_call', description: 'Immediately end the voice call and disconnect.', parameters: { type: 'OBJECT', properties: { reason: { type: 'STRING' } } } }
+          ]
+        }]
+      }
+    };
+  }
 
-      liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-      const src = liveAudioCtx.createMediaStreamSource(liveMicStream);
-      liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
-      liveProcessor.onaudioprocess = (e) => {
-        if (!liveWs || liveWs.readyState !== WebSocket.OPEN) return;
-        const input = e.inputBuffer.getChannelData(0);
-        const pcm = new Int16Array(input.length);
-        for (let i = 0; i < input.length; i++) pcm[i] = Math.max(-1, Math.min(1, input[i])) * 32767;
-        const bytes = new Uint8Array(pcm.buffer);
-        let bin = '';
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        liveWs.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } }));
-      };
-      src.connect(liveProcessor);
-      liveProcessor.connect(liveAudioCtx.destination);
+  async function connectLiveSocket(wsUrl, modelName, allowFallback) {
+    liveSetupDone = false;
+    liveActiveModel = modelName;
+    liveWs = new WebSocket(wsUrl);
+
+    liveWs.onopen = () => {
+      setLiveUI(true, 'Handshaking Gemini Live...');
+      liveWs.send(JSON.stringify(buildLiveSetupPayload(modelName)));
     };
 
     liveWs.onmessage = async (ev) => {
       try {
         const text = ev.data instanceof Blob ? await ev.data.text() : ev.data;
         const msg = JSON.parse(text);
+        if (msg.setupComplete) {
+          liveSetupDone = true;
+          setLiveUI(true, 'Live · Listening');
+          try {
+            await attachLiveMicStream();
+          } catch (err) {
+            stopGeminiLive(`Mic error: ${err.message}`);
+          }
+          return;
+        }
         if (msg?.serverContent?.interrupted) {
-          liveNextPlayTime = 0;
-          setLiveUI(true, 'Listening...');
+          clearPlaybackQueue();
+          setLiveUI(true, 'Live · Listening');
+        }
+        const inTx = msg?.serverContent?.inputTranscription?.text || '';
+        if (inTx) {
+          if (/\b(end the call|cut the call|hang up|disconnect|stop talking|bye)\b/i.test(inTx)) {
+            setTimeout(() => stopGeminiLive('Call ended'), 600);
+          }
         }
         const parts = msg?.serverContent?.modelTurn?.parts || [];
         for (const p of parts) {
@@ -2815,17 +3454,68 @@
             setLiveUI(true, 'Speaking...');
             playPcm24k(p.inlineData.data);
           }
-          if (p.text && /\b(end the call|cut the call|hang up|disconnect|stop talking|bye)\b/i.test(p.text)) {
-            setTimeout(() => stopGeminiLive('Call ended'), 350);
-          }
         }
         const calls = msg?.toolCall?.functionCalls || [];
         for (const c of calls) handleLiveToolCall(c);
       } catch (_) {}
     };
 
-    liveWs.onerror = () => stopGeminiLive('Connection error');
-    liveWs.onclose = () => stopGeminiLive('Call ended');
+    liveWs.onerror = () => {
+      if (!liveSetupDone && allowFallback) {
+        liveWs = null;
+        const cfProxy = getCfBase().replace(/^https:/, 'wss:') + '/api/ai/live';
+        connectLiveSocket(cfProxy, 'models/gemini-4-live', false);
+      } else {
+        stopGeminiLive('Connection error — check network or Studio Gemini key');
+      }
+    };
+
+    liveWs.onclose = (ev) => {
+      if (!liveSetupDone && allowFallback) {
+        liveWs = null;
+        const cfProxy = getCfBase().replace(/^https:/, 'wss:') + '/api/ai/live';
+        connectLiveSocket(cfProxy, 'models/gemini-4-live', false);
+        return;
+      }
+      if (liveWs) stopGeminiLive(ev.reason ? `Call ended (${ev.reason})` : 'Call ended');
+    };
+  }
+
+  async function startGeminiLive() {
+    if (liveWs) { stopGeminiLive('Call ended'); return; }
+
+    // Synchronously unlock both AudioContexts inside user click gesture (critical on Android Chrome & Safari)
+    try {
+      if (!liveAudioCtx || liveAudioCtx.state === 'closed') {
+        liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (liveAudioCtx.state === 'suspended') liveAudioCtx.resume();
+      if (!livePlayCtx || livePlayCtx.state === 'closed') {
+        livePlayCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      }
+      if (livePlayCtx.state === 'suspended') livePlayCtx.resume();
+    } catch (_) {}
+
+    setLiveUI(true, 'Connecting...');
+
+    const userKey = (aiConfig.key || localStorage.getItem('bioacoustic_gemini_key') || '').trim();
+    let wsUrl = getCfBase().replace(/^https:/, 'wss:') + '/api/ai/live';
+    if (userKey) {
+      wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(userKey)}`;
+    } else {
+      try {
+        const tokResp = await fetch(`${getCfBase()}/api/live/token`, { method: 'POST' });
+        if (tokResp.ok) {
+          const tokData = await tokResp.json();
+          if (tokData.token) {
+            const baseWs = tokData.ws_url || 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained';
+            wsUrl = `${baseWs}?access_token=${encodeURIComponent(tokData.token)}`;
+          }
+        }
+      } catch (_) {}
+    }
+
+    connectLiveSocket(wsUrl, 'models/gemini-live-1', true);
   }
 
   if (el('liveCallBtn')) el('liveCallBtn').addEventListener('click', startGeminiLive);
