@@ -2,6 +2,10 @@
 
 Listen to your heart and lung sounds in 15 seconds on your phone and get a plain-English check against your personal baseline.
 
+## Download
+- **Web APK (PWA — Instant Install on Android Chrome / Desktop)**: https://bioacoustic-ai.pages.dev/
+- **Android APK (v1.2.0, Signed & Installable)**: [Download BioAcoustic-AI-v1.2.0.apk (Pages CDN)](https://bioacoustic-ai.pages.dev/downloads/BioAcoustic-AI-v1.2.0.apk) · [Download via GitHub](https://github.com/zobaed-islam/bioacoustic-ai/raw/main/releases/BioAcoustic-AI-v1.2.0.apk)
+
 ## How It Works
 
 ```mermaid
