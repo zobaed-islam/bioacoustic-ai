@@ -84,6 +84,19 @@ export default {
       return json({ reply: data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response.' });
     }
 
+    if (url.pathname === '/api/live/token' && req.method === 'POST') {
+      if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY not configured' }, 501);
+      const expireTime = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1alpha/auth_tokens?key=${env.GEMINI_API_KEY}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uses: 1, expireTime }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return json({ error: data?.error?.message || 'Token mint failed', fallback_ws: true }, resp.status);
+      return json({ token: data.name, expireTime });
+    }
+
     if (url.pathname === '/api/ai/live' && req.headers.get('Upgrade') === 'websocket') {
       if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY not configured' }, 501);
       const upstreamUrl = `https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${env.GEMINI_API_KEY}`;

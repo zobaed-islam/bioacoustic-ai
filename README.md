@@ -30,6 +30,7 @@ flowchart LR
 ## What's Inside
 - Raw 48 kHz microphone capture (with auto-boost up to +42 dB)
 - 4-stage Effort-Mode DSP analysis (DC-offset removal, adaptive auto-boost, multi-band filtering + SNR, dual BPM estimation)
+- Gemini Live (`gemini-live-1`) native audio agent with full app tool calling
 - Optional Gemini AI follow-up Q&A
 - Cloudflare D1 cloud sync
 - Google, Email, and Guest sign-in

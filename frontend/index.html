@@ -979,13 +979,18 @@
           </span>
           <span>BioAcoustic AI</span>
         </div>
-        <div class="top-pills">
+        <div class="top-pills" style="display:flex;gap:8px;align-items:center;">
+          <button id="liveCallBtn" class="glass-pill top-icon-pill" type="button" style="background:rgba(16,185,129,0.22);border-color:rgba(16,185,129,0.45);">
+            <span class="sq-icon sq-sm sq-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
+            <span id="liveCallLabel">Live Call</span>
+          </button>
           <button id="openStudioBtn" class="glass-pill top-icon-pill" type="button">
             <span class="sq-icon sq-sm sq-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="6" y2="18"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="18" y1="8" x2="18" y2="16"/><circle cx="6" cy="10" r="1.8" fill="currentColor"/><circle cx="12" cy="14" r="1.8" fill="currentColor"/><circle cx="18" cy="11" r="1.8" fill="currentColor"/></svg></span>
             <span>Studio</span>
           </button>
         </div>
       </div>
+      <div id="liveStatusStrip" class="hidden" style="margin:6px 0 2px;padding:6px 12px;border-radius:999px;background:rgba(9,21,36,0.65);border:1px solid rgba(255,255,255,0.16);font-size:0.78rem;color:#e2e8f0;text-align:center;">Listening...</div>
 
       <!-- Subtle Live Voice Coach Strip -->
       <div id="voiceStrip" class="voice-strip" title="Recording status">
@@ -2589,6 +2594,241 @@
       try { navigator.serviceWorker.register('./sw.js').catch(() => {}); } catch (_) {}
     }
   });
+  // === GEMINI LIVE (gemini-live-1) NATIVE AUDIO AGENT ===
+  let liveWs = null;
+  let liveMicStream = null;
+  let liveAudioCtx = null;
+  let liveProcessor = null;
+  let livePlayCtx = null;
+  let liveNextPlayTime = 0;
+
+  function setLiveUI(connected, statusText) {
+    const btn = el('liveCallBtn');
+    const lbl = el('liveCallLabel');
+    const strip = el('liveStatusStrip');
+    if (lbl) lbl.textContent = connected ? 'End Call' : 'Live Call';
+    if (btn) {
+      btn.style.background = connected ? 'rgba(239,68,68,0.32)' : 'rgba(16,185,129,0.22)';
+      btn.style.borderColor = connected ? 'rgba(239,68,68,0.65)' : 'rgba(16,185,129,0.45)';
+    }
+    if (strip) {
+      if (statusText) {
+        strip.textContent = statusText;
+        strip.classList.remove('hidden');
+      } else if (!connected) {
+        strip.classList.add('hidden');
+      }
+    }
+  }
+
+  function stopGeminiLive(reason = 'Call ended') {
+    if (liveProcessor) { try { liveProcessor.disconnect(); } catch (_) {} liveProcessor = null; }
+    if (liveAudioCtx) { try { liveAudioCtx.close(); } catch (_) {} liveAudioCtx = null; }
+    if (liveMicStream) { try { liveMicStream.getTracks().forEach(t => t.stop()); } catch (_) {} liveMicStream = null; }
+    if (liveWs) { try { liveWs.close(); } catch (_) {} liveWs = null; }
+    liveNextPlayTime = 0;
+    setLiveUI(false, reason);
+  }
+
+  function playPcm24k(base64) {
+    try {
+      if (!livePlayCtx) livePlayCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      if (livePlayCtx.state === 'suspended') livePlayCtx.resume();
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const int16 = new Int16Array(bytes.buffer);
+      const float32 = new Float32Array(int16.length);
+      for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768;
+      const buf = livePlayCtx.createBuffer(1, float32.length, 24000);
+      buf.getChannelData(0).set(float32);
+      const src = livePlayCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(livePlayCtx.destination);
+      const now = livePlayCtx.currentTime;
+      if (liveNextPlayTime < now) liveNextPlayTime = now;
+      src.start(liveNextPlayTime);
+      liveNextPlayTime += buf.duration;
+    } catch (_) {}
+  }
+
+  async function handleLiveToolCall(call) {
+    const { id, name, args = {} } = call;
+    setLiveUI(true, `Running ${name}...`);
+    let result = { ok: true };
+    try {
+      if (name === 'start_recording') {
+        if (args.mode) {
+          const tab = document.querySelector(`[data-mode="${args.mode}"]`);
+          if (tab) tab.click();
+        }
+        if (el('orbBtn')) el('orbBtn').click();
+        result = { started: true, mode: args.mode || 'heart' };
+      } else if (name === 'run_demo_signal') {
+        if (args.mode) {
+          const tab = document.querySelector(`[data-mode="${args.mode}"]`);
+          if (tab) tab.click();
+        }
+        if (el('demoBtn')) el('demoBtn').click();
+        result = { demo_started: true, mode: args.mode || 'heart' };
+      } else if (name === 'get_latest_reading') {
+        result = {
+          bpm: el('heroBpm')?.textContent || null,
+          status: el('heroStatus')?.textContent || null,
+          summary: el('heroSummary')?.textContent || null,
+        };
+      } else if (name === 'get_history') {
+        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{}');
+        const limit = Number(args.limit || 5);
+        result = { sessions: (ctx.sessions || []).slice(0, limit) };
+      } else if (name === 'save_current_reading') {
+        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{"baseline":{"resting_hr_bpm":70},"sessions":[]}');
+        ctx.sessions = ctx.sessions || [];
+        ctx.sessions.unshift({ bpm: el('heroBpm')?.textContent || null, status: el('heroStatus')?.textContent || null, note: args.note || '', ts: new Date().toISOString() });
+        localStorage.setItem('bioacoustic_context', JSON.stringify(ctx));
+        if (typeof syncMemoryToCloud === 'function') syncMemoryToCloud().catch(() => {});
+        result = { saved: true, count: ctx.sessions.length };
+      } else if (name === 'get_user_context') {
+        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{}');
+        result = {
+          baseline_hr: ctx?.baseline?.resting_hr_bpm || 70,
+          notes: ctx?.last_note || '',
+          auth_mode: localStorage.getItem('bioacoustic_auth_mode') || 'guest',
+          email: localStorage.getItem('bioacoustic_auth_email') || null,
+        };
+      } else if (name === 'save_user_context') {
+        const ctx = JSON.parse(localStorage.getItem('bioacoustic_context') || '{"baseline":{"resting_hr_bpm":70},"sessions":[]}');
+        if (args.baseline_hr) ctx.baseline.resting_hr_bpm = Number(args.baseline_hr);
+        if (args.notes) ctx.last_note = String(args.notes);
+        localStorage.setItem('bioacoustic_context', JSON.stringify(ctx));
+        if (typeof syncMemoryToCloud === 'function') syncMemoryToCloud().catch(() => {});
+        result = { saved: true, baseline_hr: ctx.baseline.resting_hr_bpm };
+      } else if (name === 'switch_screen') {
+        const target = args.screen === 'qa' ? 'checkin' : args.screen;
+        const nav = document.querySelector(`[data-view="${target}"]`);
+        if (nav) nav.click();
+        result = { switched_to: args.screen };
+      } else if (name === 'open_studio') {
+        if (el('studioBackdrop')) el('studioBackdrop').classList.add('open');
+        result = { studio: 'open' };
+      } else if (name === 'close_studio') {
+        if (el('studioBackdrop')) el('studioBackdrop').classList.remove('open');
+        result = { studio: 'closed' };
+      } else if (name === 'end_call') {
+        setTimeout(() => stopGeminiLive('Call ended'), 350);
+        result = { ending: true, reason: args.reason || 'user_requested' };
+      }
+    } catch (e) {
+      result = { ok: false, error: e.message };
+    }
+    if (liveWs && liveWs.readyState === WebSocket.OPEN) {
+      liveWs.send(JSON.stringify({ toolResponse: { functionResponses: [{ id, name, response: { result } }] } }));
+    }
+  }
+
+  async function startGeminiLive() {
+    if (liveWs) { stopGeminiLive('Call ended'); return; }
+    setLiveUI(true, 'Connecting...');
+
+    let wsUrl = 'wss://bioacoustic-ai-api.pixelpie-memory.workers.dev/api/ai/live';
+    const userKey = localStorage.getItem('bioacoustic_gemini_key') || '';
+    if (userKey) {
+      wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(userKey)}`;
+    } else {
+      try {
+        const tokResp = await fetch('https://bioacoustic-ai-api.pixelpie-memory.workers.dev/api/live/token', { method: 'POST' });
+        if (tokResp.ok) {
+          const tokData = await tokResp.json();
+          if (tokData.token) wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?access_token=${encodeURIComponent(tokData.token)}`;
+        }
+      } catch (_) {}
+    }
+
+    try {
+      liveMicStream = await navigator.mediaDevices.getUserMedia({ audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    } catch (err) {
+      stopGeminiLive('Mic permission needed');
+      return;
+    }
+
+    liveWs = new WebSocket(wsUrl);
+    liveWs.onopen = () => {
+      setLiveUI(true, 'Listening...');
+      liveWs.send(JSON.stringify({
+        setup: {
+          model: 'models/gemini-live-1',
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } }
+          },
+          systemInstruction: {
+            parts: [{
+              text: 'You are BioAcoustic AI, a warm, calm, caring voice assistant made with love by Pickko at PixelPie Media. Use plain English for ages 10 to 90+. Keep every reply very short (1 to 2 short sentences max). Always pull real context (get_user_context, get_latest_reading, get_history) before answering questions about readings. Save context or readings when the user shares details. Never diagnose diseases; gently suggest seeing a doctor when readings look unusual. Whenever the user says "end the call", "cut the call", "hang up", "disconnect", "stop talking", or "bye", say a warm 2 to 4 word goodbye and IMMEDIATELY call end_call.'
+            }]
+          },
+          tools: [{
+            functionDeclarations: [
+              { name: 'start_recording', description: 'Switch mode and start 15s capture.', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', enum: ['heart', 'lungs', 'cough', 'custom'] } } } },
+              { name: 'run_demo_signal', description: 'Run synthetic demo signal analysis.', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', enum: ['heart', 'lungs', 'cough', 'custom'] } } } },
+              { name: 'get_latest_reading', description: 'Return latest BPM, status, and summary.' },
+              { name: 'get_history', description: 'Pull saved checks from history.', parameters: { type: 'OBJECT', properties: { limit: { type: 'NUMBER' } } } },
+              { name: 'save_current_reading', description: 'Save latest reading with optional note.', parameters: { type: 'OBJECT', properties: { note: { type: 'STRING' } } } },
+              { name: 'get_user_context', description: 'Return user baseline HR, notes, and account info.' },
+              { name: 'save_user_context', description: 'Update baseline HR and personal notes.', parameters: { type: 'OBJECT', properties: { baseline_hr: { type: 'NUMBER' }, notes: { type: 'STRING' } } } },
+              { name: 'switch_screen', description: 'Navigate to listen, qa, or history.', parameters: { type: 'OBJECT', properties: { screen: { type: 'STRING', enum: ['listen', 'qa', 'history'] } }, required: ['screen'] } },
+              { name: 'open_studio', description: 'Open the DSP Studio drawer.' },
+              { name: 'close_studio', description: 'Close the DSP Studio drawer.' },
+              { name: 'end_call', description: 'Immediately end the voice call.', parameters: { type: 'OBJECT', properties: { reason: { type: 'STRING' } } } }
+            ]
+          }]
+        }
+      }));
+
+      liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+      const src = liveAudioCtx.createMediaStreamSource(liveMicStream);
+      liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
+      liveProcessor.onaudioprocess = (e) => {
+        if (!liveWs || liveWs.readyState !== WebSocket.OPEN) return;
+        const input = e.inputBuffer.getChannelData(0);
+        const pcm = new Int16Array(input.length);
+        for (let i = 0; i < input.length; i++) pcm[i] = Math.max(-1, Math.min(1, input[i])) * 32767;
+        const bytes = new Uint8Array(pcm.buffer);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        liveWs.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } }));
+      };
+      src.connect(liveProcessor);
+      liveProcessor.connect(liveAudioCtx.destination);
+    };
+
+    liveWs.onmessage = async (ev) => {
+      try {
+        const text = ev.data instanceof Blob ? await ev.data.text() : ev.data;
+        const msg = JSON.parse(text);
+        if (msg?.serverContent?.interrupted) {
+          liveNextPlayTime = 0;
+          setLiveUI(true, 'Listening...');
+        }
+        const parts = msg?.serverContent?.modelTurn?.parts || [];
+        for (const p of parts) {
+          if (p.inlineData?.data) {
+            setLiveUI(true, 'Speaking...');
+            playPcm24k(p.inlineData.data);
+          }
+          if (p.text && /\b(end the call|cut the call|hang up|disconnect|stop talking|bye)\b/i.test(p.text)) {
+            setTimeout(() => stopGeminiLive('Call ended'), 350);
+          }
+        }
+        const calls = msg?.toolCall?.functionCalls || [];
+        for (const c of calls) handleLiveToolCall(c);
+      } catch (_) {}
+    };
+
+    liveWs.onerror = () => stopGeminiLive('Connection error');
+    liveWs.onclose = () => stopGeminiLive('Call ended');
+  }
+
+  if (el('liveCallBtn')) el('liveCallBtn').addEventListener('click', startGeminiLive);
 })();
 </script>
 </body>
