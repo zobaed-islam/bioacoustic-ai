@@ -2,10 +2,30 @@
 
 Listen to your heart and lung sounds in 15 seconds on your phone and get a plain-English check against your personal baseline.
 
-## How to Use
-1. **Sign in or continue as Guest** (Google, Email, or one-tap Guest mode).
-2. **Allow microphone access** (or tap **Skip for now** to try **Demo Signal** or **Upload**).
-3. **Press your phone to your chest** for 15 seconds in a quiet spot to see your BPM, SNR, and baseline comparison.
+## How It Works
+
+```mermaid
+flowchart LR
+    A["1. Sign In or Guest"] --> B["2. Allow Mic (or Demo/Upload)"]
+    B --> C["3. 15s Raw 48 kHz Capture"]
+    C --> D["4. Effort-Mode DSP (Auto-Boost + SNR + BPM)"]
+    D --> E["5. Plain-English Baseline Result & Optional AI Q&A"]
+```
+
+| Listen & Capture | Check-In & AI Q&A | Pro DSP Studio | History & Baseline |
+| :---: | :---: | :---: | :---: |
+| ![Listen Screen](assets/audit_screenshots/listen_final.png) | ![Check-In & AI Chat](assets/audit_screenshots/checkin_ai_chat.png) | ![DSP Studio](assets/audit_screenshots/studio_dsp_drawer.png) | ![History & Trend](assets/audit_screenshots/history_final.png) |
+
+## Why Use BioAcoustic AI
+- **No extra hardware**: Uses your phone's built-in microphone—no stethoscope or wearable required.
+- **Works in real-world rooms**: 4-stage Effort-Mode DSP removes DC offset, boosts quiet signals up to +42 dB, filters noise, and checks SNR.
+- **Plain English for ages 10 to 90+**: Shows whether your reading is within your personal baseline or worth discussing with a doctor.
+- **Private & local-first**: Audio is processed on-device; optional cloud sync uses Cloudflare D1.
+
+## How It Optimizes Daily Health Checkups
+- **15-second morning or evening check**: Track your resting heart rate and rhythm consistency over time instead of guessing.
+- **Better doctor visits**: Bring clear BPM, SNR, and trend history to your appointment.
+- **Quick symptom context**: Pair your recording with a 1-tap check-in and optional Gemini AI follow-up questions.
 
 ## What's Inside
 - Raw 48 kHz microphone capture (with auto-boost up to +42 dB)
